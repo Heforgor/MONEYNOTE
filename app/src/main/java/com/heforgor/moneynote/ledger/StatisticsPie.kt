@@ -70,9 +70,9 @@ private fun direction(angle: Double): Offset {
     return Offset(cos(radians).toFloat(), sin(radians).toFloat())
 }
 
-private data class PieLabel(val slice: StatisticsSlice, val top: Dp, val right: Boolean)
+internal data class PieLabel(val slice: StatisticsSlice, val top: Dp, val right: Boolean)
 
-private fun pieLabels(slices: List<StatisticsSlice>, height: Dp, radius: Dp, row: Dp): List<PieLabel> {
+internal fun pieLabels(slices: List<StatisticsSlice>, height: Dp, radius: Dp, row: Dp): List<PieLabel> {
     val margin = 6.dp
     val limit = ((height - margin * 2) / row).toInt().coerceAtLeast(1)
     return listOf(false, true).flatMap { right ->
@@ -80,9 +80,10 @@ private fun pieLabels(slices: List<StatisticsSlice>, height: Dp, radius: Dp, row
             .take(limit).sortedBy { direction(it.mid).y }
         var minimum = margin
         ordered.mapIndexed { index, slice ->
-            val maximum = height - margin - row * (ordered.size - index)
+            val maximum = (height - margin - row * (ordered.size - index)).coerceAtLeast(margin)
             val ideal = height / 2 + radius * direction(slice.mid).y - row / 2
-            val top = ideal.coerceIn(minimum, maximum)
+            // Dp rounding can put the lower bound fractionally above the last available slot.
+            val top = ideal.coerceIn(minimum.coerceAtMost(maximum), maximum)
             minimum = top + row
             PieLabel(slice, top, right)
         }

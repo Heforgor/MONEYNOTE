@@ -1,5 +1,6 @@
 package com.heforgor.moneynote.ledger
 
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -23,6 +24,26 @@ class LedgerStatisticsTest {
     private val hiddenChild = Category("archived", TradeKind.EXPENSE, "이전 분류", "", 1, group.id, active = false)
     private val income = Category("salary", TradeKind.INCOME, "수입", "", 0)
     private val categories = listOf(group, other, child, hiddenChild, income)
+
+    @Test fun pieLabelsFitWhenFractionalSpacingFillsBothColumns() {
+        val groups = List(8) { index ->
+            StatisticsGroup(index.toString(), "Group $index", "", BigInteger.ONE)
+        }
+        val diameter = 300.dp * 0.53f
+        val height = diameter + 60.dp
+        val row = 42.dp * 1.2f
+        val labels = pieLabels(statisticsSlices(groups, BigInteger.valueOf(8)), height, diameter * 0.77f / 2, row)
+
+        assertEquals(8, labels.size)
+        labels.groupBy { it.right }.values.forEach { column ->
+            assertEquals(4, column.size)
+            assertTrue(column.first().top >= 6.dp)
+            assertTrue(column.last().top + row <= height - 6.dp + 0.001.dp)
+            column.zipWithNext().forEach { (upper, lower) ->
+                assertTrue(lower.top >= upper.top + row - 0.001.dp)
+            }
+        }
+    }
 
     @Test fun periodsUseInclusiveSundayLeapDayAndYearBoundaries() {
         val weekly = StatisticsRange(StatisticsPeriod.WEEK, LocalDate.of(2024, 12, 31))
