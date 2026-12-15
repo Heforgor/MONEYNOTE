@@ -1,13 +1,13 @@
-# MONEYNOTE 명령어 사용 가이드
+# GYMNOTE 명령어 사용 가이드
 
-사용자용 복사·실행 안내. Codex 요청과 Terminal 명령은 구분한다. 편리한 가계부(MONEYNOTE) 전용 안내다. 로컬 프로젝트는 `C:\Users\user\MONEYNOTE`에 있다. AI의 규칙은 [AGENTS.md](AGENTS.md), 최초 출시 설정과 실패 대응은 [출시 가이드](RELEASE_GUIDE.md)에 있다. 이 문서는 자동 실행되지 않는다. 대괄호 안 예시는 실제 요청으로 바꾼다.
+사용자용 복사·실행 안내. Codex 요청과 Terminal 명령은 구분한다. AI의 규칙은 [AGENTS.md](AGENTS.md), 최초 출시 설정·예외 대응은 [RELEASE_GUIDE.md](RELEASE_GUIDE.md). 이 문서는 자동 실행되지 않는다. 대괄호 안 예시는 실제 요청으로 바꾼다.
 
 ## 1. Codex에 보내는 명령어
 
 ### 새 채팅에서 개발 이어가기
 
 ```text
-C:\Users\user\MONEYNOTE가 현재 Git 저장소 루트인지 먼저 확인해. 일치하지 않으면 중단하고 보고해. AGENTS.md의 지침을 준수하고 DEVELOPMENT_STATUS.md에서 현재 상태를 확인해. 기존 로컬 변경사항을 보존하고 다음 요청에 필요한 파일만 읽어.
+AGENTS.md의 지침을 준수하고 DEVELOPMENT_STATUS.md에서 현재 상태를 확인해. 기존 로컬 변경사항을 보존하고 다음 요청에 필요한 파일만 읽어.
 ```
 
 ### 오류 수정
@@ -18,39 +18,47 @@ C:\Users\user\MONEYNOTE가 현재 Git 저장소 루트인지 먼저 확인해. �
 
 ### GitHub Actions 오류 수정
 
-GitHub Actions 실패 로그를 첨부해 아래 요청을 사용한다.
-
 ```text
-[실패한 GitHub Actions 실행 링크 첨부]의 실제 실패 로그를 확인해. 앱 코드 오류, 오래된 테스트, 테스트 환경 오류를 구분하여 실패한 항목만 수정해. 테스트 삭제·skip·검증 약화로 통과시키지 마. 필요한 컴파일 및 대상 검증만 수행하고 DEVELOPMENT_STATUS.md를 갱신해. 버전 변경, APK 재빌드, 커밋·푸시 및 신규 출시는 하지 마.
+[실패한 GitHub Actions 실행 링크첨부]의 실제 실패 로그를 확인해. 앱 코드 오류, 오래된 테스트, 테스트 환경 오류를 구분하여 실패한 항목만 수정해. 테스트 삭제·skip·검증 약화로 통과시키지 마. 필요한 컴파일 및 대상 검증만 수행하고 DEVELOPMENT_STATUS.md와 TEST_CHECKLIST.md를 갱신해. 버전 변경, APK 재빌드, 커밋·푸시 및 신규 출시는 하지 마.
 ```
 
 ### 개발 내용만 GitHub에 저장 (출시하지 않음)
 
 ```text
-이번 작업의 변경사항만 검토하여 목적에 맞는 커밋 메시지로 현재 개발 브랜치에 커밋·푸시해. 무관한 변경, 실제 거래·자산 데이터, 첨부 사진, 인증정보, 서명키 및 임시 파일은 포함하지 마. 기존 검증을 반복하지 마. GitHub Actions가 구성된 이후 자동 실행이 확인되면 실행 링크를 제공해. 버전 변경, Release 빌드, 태그 생성, 신규 출시는 하지 마.
+이번 작업의 변경사항만 검토하여 목적에 맞는 커밋 메시지로 현재 개발 브랜치에 커밋·푸시해. 무관한 변경, 개인 데이터, 서명키 및 임시 파일은 포함하지 마. 기존 검증을 반복하지 말고 자동 실행된 GitHub Actions 링크를 제공해. 버전 변경, Release 빌드, 태그 생성, 신규 출시는 하지 마.
 ```
 
 ## 2. 일반 개발 저장 (출시 없음)
 1. Codex 작업의 Keep All 및 저장 후 변경사항·검증 결과를 확인한다.
-2. `Alt + 0` → 변경 파일 선택 → 커밋 메시지 입력 → Commit(로컬 저장) 또는 Commit and Push(GitHub 저장). 여러 작업을 각각 로컬에 커밋하고 나중에 `Ctrl + Shift + K`로 함께 푸시해도 된다.
-3. 푸시 후 [GitHub Actions](https://github.com/heforgor/MONEYNOTE/actions)의 Android CI 컴파일 및 가상 데이터 단위 테스트 결과를 확인한다. 실패 후 수정과 커밋·푸시는 별도로 요청한다.
+2. `Alt + 0` → 변경 파일 선택 → 커밋 메시지 입력 → Commit(로컬 (저장) 또는 Commit and Push(GitHub 저장). 여러 작업을 로컬에서 각각 커밋하고 나중에 함께 Push해도 된다.Ctrl + Shift + K)
+3. 푸시 후 [GitHub Actions](https://github.com/Heforgor/GYMNOTE/actions)의 build와 instrumented 결과를 확인한다. 실패 시 해당 로그를 위 Codex 오류 수정 명령으로 전달하고 수정 후 다시 커밋·푸시한다.
+일반 저장은 버전 변경·Release APK 빌드·태그 생성·정식 게시와 별개다. 커밋 메시지는 변경 설명이며 명령어가 아니다. 개인 데이터·키·토큰·무관한 변경 포함 금지. Codex 추론 수준은 단순 커밋 Low, 오류 수정은 난도에 따라 Low~Medium 이상.
 
-일반 저장은 버전 변경·Release APK 빌드·태그 생성·정식 게시와 별개다. 커밋 메시지는 변경 설명이며 명령어가 아니다. 실제 금융정보·첨부 사진·키·토큰·무관한 변경 포함 금지. Codex 추론 수준은 단순 커밋 Low, 오류 수정은 난도에 따라 Low~Medium 이상.
-
-## 3. Terminal 직접 출시
-
-Android Studio `Alt + F12`로 Terminal을 열고 MONEYNOTE 루트의 PowerShell에서 실행한다.
+## 3. Terminal 직접 출시 (기본, Codex 불필요)
+Android Studio `Alt + F12`, 프로젝트 루트 PowerShell에서 실행한다.
 
 ```powershell
-# 후보만 만들기
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1 -Version 1.0.0
-# 최초 정식 게시
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1 -Version 1.0.0 -Publish
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1
 ```
 
-`-Publish`는 원격 main과 같은 깨끗한 로컬 커밋과 해당 커밋의 Android CI 성공을 요구한다. 출력된 후보 APK를 검증하고 정확한 태그를 입력해야 게시된다. 버전 생략 시 최초에는 `1.0.0`, 이후에는 최신 정식 버전의 패치 번호를 1 증가시킨다. 서명 백업·디버그판 전환·실패 복구는 [출시 가이드](RELEASE_GUIDE.md)를 참고한다.
+버전 생략 시 최신 정식 버전의 패치 번호 +1. 특정 버전이 필요하면 `-Version <버전>`을 실제 숫자로 바꿔 추가한다. 초기 설정/검증 전용/실패 복구는 RELEASE_GUIDE.md 참조.
 
-Codex에는 버전을 명시해 게시를 요청할 수 있다. 동일한 검증과 명시적 게시 승인이 필요하다.
+### 출시 순서
+1. Keep All 및 저장, 변경사항·필요 검증 확인.
+2. 커밋·푸시하여 로컬 HEAD와 원격을 일치시키고 작업 트리를 깨끗하게 유지.
+3. 해당 커밋의 최신 Android CI build와 instrumented 모두 성공 확인. 실패·누락·진행 중이면 출시하지 않는다.
+4. 위 Terminal 명령 실행. 일치하는 서명 후보를 재사용하거나 필요한 Release 빌드를 수행한다.
+5. 스크립트가 안내하는 후보 APK를 기존 앱 위에 설치해 동일 서명 업데이트, 기존 기록·루틴·설정 보존과 주요 기능을 실기기에서 확인한다. [TEST_CHECKLIST.md](TEST_CHECKLIST.md) 참조. 기존 앱을 삭제해서 설치하지 않는다.
+6. 검증에 성공한 경우에만 스크립트가 제시한 정확한 출시 태그를 입력해 게시 승인한다. 실패 시 승인하지 않고 로그를 확인한다.
+7. [GitHub Releases](https://github.com/Heforgor/GYMNOTE/releases)와 Obtainium에서 신규 버전을 확인한다. 게시 후 스크립트의 문서 정리 결과를 확인하고 필요한 후속 커밋·푸시를 별도 승인한다.
+
+직접 실행 자체는 Codex 사용량을 소모하지 않는다. 오류 분석을 AI에 요청하면 사용량이 소모된다. README는 사용자가 관리하며 정식 게시 성공 후 지정된 출시 정보 한 줄만 갱신한다.
+
+### Codex를 통한 출시 (보조 방법)
+```text
+출시해줘.
+```
+특정 버전이 필요하면 실제 버전 번호를 포함해 요청한다. 기존 release.ps1과 동일한 CI·실기기·최종 승인 절차를 사용한다.
 
 ## 4. Android Studio 및 GitHub 확인 방법
 
@@ -63,8 +71,8 @@ Codex에는 버전을 명시해 게시를 요청할 수 있다. 동일한 검증
 | 파일 저장 | Ctrl + S |
 | 커밋 창 | Alt + 0 |
 | 터미널 | Alt + F12 |
-| GitHub 자동 검증 | [Actions](https://github.com/heforgor/MONEYNOTE/actions) |
-| 정식 출시 | [Releases](https://github.com/heforgor/MONEYNOTE/releases) |
-| 저장소 | [MONEYNOTE](https://github.com/heforgor/MONEYNOTE) |
+| GitHub 자동 검증 | [Actions](https://github.com/Heforgor/GYMNOTE/actions) |
+| 정식 출시 | [Releases](https://github.com/Heforgor/GYMNOTE/releases) |
+| 저장소 | [GYMNOTE](https://github.com/Heforgor/GYMNOTE) |
 
-관련 문서 — [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) 현재 상태 / `TEST_CHECKLIST.md` 검증 (사용 보류) / `CHANGELOG.md` 변경 이력 (사용 보류) / `release-notes/UNRELEASED.md` 다음 출시 노트 (사용 보류).
+관련 문서: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) 현재 상태 / [TEST_CHECKLIST.md](TEST_CHECKLIST.md) 검증 / [CHANGELOG.md](CHANGELOG.md) 변경 이력 / [release-notes/UNRELEASED.md](release-notes/UNRELEASED.md) 다음 출시 노트.

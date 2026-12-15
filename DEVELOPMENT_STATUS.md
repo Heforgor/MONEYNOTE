@@ -36,7 +36,8 @@
 
 ## 출시 준비
 
-- 최초 정식 후보는 `1.0.0`·`versionCode 2`다. 전용 Release 키와 비밀번호를 Git 제외 경로에 두고, `release.ps1`로 APK 서명·패키지·버전·리소스 검사와 GitHub 게시 전 확인을 연결했다. 원격 태그·릴리스는 아직 없다. [출시 가이드](RELEASE_GUIDE.md)
+- 최초 정식 버전은 `1.0.0`·`versionCode 2`다. 전용 Release 키와 비밀번호를 Git 제외 경로에 두고, `release.ps1`로 APK 서명·패키지·버전·리소스 검사와 GitHub 게시 전 확인을 연결했다. [출시 가이드](RELEASE_GUIDE.md)
+- v1.0.0의 시작 충돌은 R8 패키지 이동으로 `gm`이 패키지 전용 `kotlin.collections.h`에 접근할 수 없어 `ProcessLifecycleInitializer`에서 발생한 `IllegalAccessError`였다. `kotlin.collections`의 패키지 이름을 보존하는 Release 규칙을 적용했다. R8을 포함한 `assembleRelease`, 게시본과 동일한 서명·패키지·버전, DEX 상속 접근 위반 1건→0건을 확인했다. 수정 APK는 `build/diagnostics/v1.0.0-startup-fix/MONEYNOTE-1.0.0-startup-fix.apk`에 있으며, 설치 후 실행은 사용자 확인이 남아 있다.
 - 서명된 APK와 SHA-256 파일을 `build/releases/v1.0.0/`에 생성했다. 가상 데이터 테스트 48개가 통과했고 외부 실제 SQLite가 필요한 선택 테스트 1개는 생략했다. Git 이력 및 작업 파일의 민감 경로·알려진 비밀 패턴 검사와 APK 허용 리소스 검사를 통과했다.
 - 디버그와 정식 APK의 서명 인증서가 달라 덮어쓸 수 없다. 기존 사용자는 제거 전 SQLite 백업을 확인해야 한다. 실제 기기 설치 및 백업 복원은 게시 전 확인 항목이다.
 - Android CI는 명령줄 도구와 라이선스를 설정한 뒤 Stable 채널에서 로컬과 같은 `platforms;android-37.0`(리비전 2)과 `build-tools;36.0.0`을 설치한다. 이전 ID `platforms;android-37`은 Google 카탈로그에 없다. CI의 JDK 주 버전은 로컬 Release와 같은 25다. 동일한 명령줄 도구로 Stable·Canary 목록과 빈 임시 SDK의 라이선스 승인 및 패키지 설치를 확인했다. 로컬에서 Debug 컴파일과 CI 단위 테스트를 다시 실행해 통과했다. 수정된 원격 워크플로 실행 확인은 남아 있다.
