@@ -393,40 +393,40 @@ private fun LedgerScreen(
 @Composable
 private fun LedgerQuickActions(model: LedgerModel?) {
     val colors = MaterialTheme.colorScheme
-        Row(
-            Modifier.fillMaxWidth().background(colors.surface)
-                .padding(horizontal = 12.dp, vertical = 6.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Row(
+        Modifier.fillMaxWidth().background(colors.surface)
+            .padding(horizontal = 12.dp, vertical = 6.dp).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.weight(1f).heightIn(min = 46.dp).fillMaxHeight()
+                .clip(QuickEntryShape).background(colors.surfaceVariant)
+                .clickable(enabled = model?.ready == true && !model.busy, role = Role.Button) {
+                    model?.openQuick()
+                }.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
-            Box(
-                Modifier.weight(1f).heightIn(min = 46.dp).fillMaxHeight()
-                    .clip(QuickEntryShape).background(colors.surfaceVariant)
-                    .clickable(enabled = model?.ready == true && !model.busy, role = Role.Button) {
-                        model?.openQuick()
-                    }.padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
+            Row(
+                Modifier.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    Modifier.padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LineIcon(Glyph.Camera, colors.onSurfaceVariant, 20)
-                    Text("간편 입력", color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Box(
-                Modifier.width(46.dp).fillMaxHeight().background(colors.primary, QuickEntryShape)
-                    .clickable(enabled = model?.ready == true && !model.busy, role = Role.Button) {
-                        model?.open()
-                    }.semantics { contentDescription = "거래 추가" },
-                contentAlignment = Alignment.Center
-            ) {
-                LineIcon(Glyph.Add, colors.onPrimary)
+                LineIcon(Glyph.Camera, colors.onSurfaceVariant, 20)
+                Text("간편 입력", color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
             }
         }
+        Box(
+            Modifier.width(46.dp).fillMaxHeight().background(colors.primary, QuickEntryShape)
+                .clickable(enabled = model?.ready == true && !model.busy, role = Role.Button) {
+                    model?.open()
+                }.semantics { contentDescription = "거래 추가" },
+            contentAlignment = Alignment.Center
+        ) {
+            LineIcon(Glyph.Add, colors.onPrimary)
+        }
+    }
 }
 
 
