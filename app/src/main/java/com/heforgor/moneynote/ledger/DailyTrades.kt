@@ -1,6 +1,7 @@
 package com.heforgor.moneynote.ledger
 
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -36,7 +37,7 @@ import java.time.LocalTime
 @Composable
 internal fun DailyTrades(
     entries: List<Trade>, memos: List<DayMemo>, snapshot: LedgerSnapshot, modifier: Modifier,
-    groupDates: Boolean = false, onMemo: (DayMemo) -> Unit, onOpen: (Trade) -> Unit
+    onMemo: (DayMemo) -> Unit, onOpen: (Trade) -> Unit
 ) {
     val tradesByDay = remember(entries) {
         entries.groupBy { it.day }.mapValues { (_, dayEntries) ->
@@ -52,15 +53,13 @@ internal fun DailyTrades(
 
     LazyColumn(
         modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(if (groupDates) 3.dp else 5.dp)
+        contentPadding = PaddingValues(bottom = 6.dp)
     ) {
         for ((index, day) in days.withIndex()) {
             val trades = tradesByDay[day].orEmpty()
             item(key = "day-$day") {
                 val total = remember(trades) { totals(trades) }
-                DailyDateHeader(LocalDate.ofEpochDay(day), total, grouped = groupDates,
-                    modifier = if (groupDates && index > 0) Modifier.padding(top = 12.dp) else Modifier)
+                DailyDateHeader(LocalDate.ofEpochDay(day), total, separated = index > 0)
             }
             items(memosByDay[day].orEmpty(), key = { "memo-${it.id}" }) { memo ->
                 DailyMemoLine(memo, Modifier.animateItem()) { onMemo(memo) }
@@ -68,7 +67,7 @@ internal fun DailyTrades(
             items(trades, key = { it.id }) { entry ->
                 DailyTradeRow(
                     entry, categoryById[entry.categoryId], assetById,
-                    Modifier.padding(horizontal = 12.dp).animateItem(fadeInSpec = tween(160), fadeOutSpec = tween(120)),
+                    Modifier.animateItem(fadeInSpec = tween(160), fadeOutSpec = tween(120)),
                     dailyStyle = true
                 ) { onOpen(entry) }
             }
@@ -94,7 +93,7 @@ private val dayOfWeekLabel = DateTimeFormatter.ofPattern("EEE", Locale.KOREAN)
 @Composable
 internal fun DailyDateHeader(
     day: LocalDate, total: Totals, positiveLabel: String = "수입", negativeLabel: String = "지출",
-    grouped: Boolean = false, modifier: Modifier = Modifier
+    separated: Boolean = false, modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val badge = when (day.dayOfWeek) {
@@ -102,9 +101,10 @@ internal fun DailyDateHeader(
         DayOfWeek.SUNDAY -> colors.primary
         else -> colors.onSurfaceVariant
     }
-    Surface(modifier.fillMaxWidth(), color = if (grouped) colors.background else colors.surface) {
+    if (separated) Spacer(Modifier.fillMaxWidth().height(6.dp).background(colors.surfaceVariant))
+    Surface(modifier.fillMaxWidth(), color = colors.surface) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = if (grouped) 24.dp else 12.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -135,32 +135,51 @@ internal fun DailyTradeRow(
     val source = assets[entry.assetId]?.name.orEmpty()
     val target = assets[entry.destinationId]?.name
     val direction = if (target == null) source else "$source → $target"
-    if (dailyStyle && entry.kind == TradeKind.TRANSFER && assetDelta == null) {
-        Surface(onClick = onOpen, enabled = enabled, shape = LedgerShape, color = colors.surface, modifier = modifier) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LineIcon(Glyph.Transfer, colors.onSurfaceVariant, 18)
-                    Text("이체", color = colors.onSurfaceVariant, style = MoneyNoteText.Supporting)
+    val categoryName = if (entry.transferId != null) "이체 수수료 · 연결 지출" else category?.name ?: entry.kind.label
+    val icon = category?.icon ?: "↔"
+    val time = LocalTime.ofSecondOfDay(entry.minute * 60L).displayTime()
+    if (dailyStyle) {
+        val transfer = entry.kind == TradeKind.TRANSFER
+        val title = if (entry.transferId != null) categoryName else
+            entry.title.ifBlank { if (transfer) direction.ifBlank { categoryName } else categoryName }
+        val prefix = if (assetDelta == null && entry.kind == TradeKind.INCOME) "+" else ""
+        Surface(color = colors.surface, modifier = modifier.combinedClickable(
+            enabled = enabled, role = Role.Button, onClick = onOpen, onLongClick = onLongPress
+        )) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(Modifier.weight(0.55f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (transfer) LineIcon(Glyph.Transfer, colors.onSurfaceVariant, 16)
+                    Text(if (transfer) categoryName else "$icon $categoryName",
+                        style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.title.ifBlank { direction }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Text("${formatMoney(entry.amount)}원", style = MoneyNoteText.Amount, color = colors.onSurface)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (direction.isBlank()) time else "$time  $direction",
+                        style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(LocalTime.ofSecondOfDay(entry.minute * 60L).displayTime(), style = MoneyNoteText.Supporting,
-                        color = colors.onSurfaceVariant)
-                    Text(direction, style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant)
+                Column(Modifier.weight(0.75f), horizontalAlignment = Alignment.End) {
+                    Text("$prefix${formatMoney(assetDelta?.abs() ?: entry.amount)}원",
+                        style = MoneyNoteText.Amount, textAlign = TextAlign.End,
+                        color = assetDelta?.let { assetTone(it) }
+                            ?: if (transfer) colors.onSurface else entry.kind.tint(colors))
+                    if (balanceAfter != null) Text(assetWon(balanceAfter), color = colors.onSurfaceVariant,
+                        style = MoneyNoteText.Supporting, textAlign = TextAlign.End)
                 }
             }
         }
         return
     }
-    val categoryName = if (entry.transferId != null) "이체 수수료 · 연결 지출" else category?.name ?: entry.kind.label
-    val icon = category?.icon ?: "↔"
     val sign = when (entry.kind) {
         TradeKind.INCOME -> "+"
-        TradeKind.EXPENSE -> if (dailyStyle) "" else "−"
+        TradeKind.EXPENSE -> "−"
         TradeKind.TRANSFER -> ""
     }
     Surface(
@@ -170,7 +189,7 @@ internal fun DailyTradeRow(
         ))
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (dailyStyle) 6.dp else 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -190,22 +209,14 @@ internal fun DailyTradeRow(
                     Text(categoryName, style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant)
                     if (entry.title.isNotBlank() && entry.transferId == null) Text(entry.title, style = MaterialTheme.typography.titleMedium)
                 }
-                val time = LocalTime.ofSecondOfDay(entry.minute * 60L).displayTime()
-                if (dailyStyle) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(time, color = colors.onSurfaceVariant, style = MoneyNoteText.Supporting)
-                        Text(direction, color = colors.onSurfaceVariant, style = MoneyNoteText.Supporting)
-                    }
-                } else {
-                    Text("$time · $direction", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                }
+                Text("$time · $direction", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             Column(Modifier.weight(0.7f), horizontalAlignment = Alignment.End) {
                 val displaySign = if (assetDelta != null) "" else sign
                 Text(
                     "$displaySign${formatMoney(assetDelta?.abs() ?: entry.amount)}원", textAlign = TextAlign.End,
                     color = assetDelta?.let { assetTone(it) } ?: entry.kind.tint(colors),
-                    style = if (dailyStyle) MoneyNoteText.Amount else MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 if (balanceAfter != null) Text(assetWon(balanceAfter), color = colors.onSurfaceVariant,
                     style = MoneyNoteText.Supporting, textAlign = TextAlign.End)

@@ -296,10 +296,10 @@ private fun AssetDetail(
                 val groups = rows.asReversed().groupBy { it.day }
                 if (groups.isEmpty()) EmptyState(Modifier.align(Alignment.Center).fillMaxWidth(), Glyph.EmptyBook)
                 LazyColumn(contentPadding = PaddingValues(bottom = 76.dp)) {
-                    groups.forEach { (day, transactions) ->
+                    groups.entries.forEachIndexed { index, (day, transactions) ->
                         item("date-$day") {
                             DailyDateHeader(LocalDate.ofEpochDay(day), assetFlow(transactions),
-                                positiveLabel = "입금", negativeLabel = "출금")
+                                positiveLabel = "입금", negativeLabel = "출금", separated = index > 0)
                             snapshot.memos.filter { it.day == day }.forEach { memo ->
                                 DailyMemoLine(memo) { model.openMemo(LocalDate.ofEpochDay(day), memo) }
                             }
@@ -308,7 +308,7 @@ private fun AssetDetail(
                             val trade = row.trade
                             if (trade == null) AdjustmentRow(row)
                             else DailyTradeRow(trade, categories[trade.categoryId], assets,
-                                Modifier.padding(horizontal = 12.dp, vertical = 2.dp), dailyStyle = true,
+                                dailyStyle = true,
                                 assetDelta = row.delta, balanceAfter = row.running,
                                 onLongPress = if (asset.kind == AssetKind.CARD && trade.kind == TradeKind.EXPENSE &&
                                     trade.transferId == null) ({ picked = trade }) else null

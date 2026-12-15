@@ -368,7 +368,7 @@ private fun LedgerScreen(
                 val shownTrades = remember(snapshot.trades, shownRange) { snapshot.trades.filter { it.day in shownRange } }
                 val shownMemos = if (shown == month) monthMemos else snapshot.memos.filter { it.day in shownRange }
                 if ((shownTrades.isNotEmpty() || shownMemos.isNotEmpty()) && model != null) {
-                    DailyTrades(shownTrades, shownMemos, snapshot, Modifier.fillMaxSize(), groupDates = true,
+                    DailyTrades(shownTrades, shownMemos, snapshot, Modifier.fillMaxSize(),
                         onMemo = { model.openMemo(LocalDate.ofEpochDay(it.day), it) }) { model.open(it.id) }
                 } else {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
