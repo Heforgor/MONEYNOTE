@@ -4,44 +4,31 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModelProvider
+import com.heforgor.moneynote.ledger.LedgerModel
 import androidx.compose.ui.tooling.preview.Preview
+import com.heforgor.moneynote.ui.MoneyNoteApp
 import com.heforgor.moneynote.ui.theme.MONEYNOTETheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val versionName = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val ledger = ViewModelProvider(this)[LedgerModel::class.java]
         setContent {
             MONEYNOTETheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                MoneyNoteApp(versionName, ledger)
             }
         }
     }
 }
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
 @Preview(showBackground = true)
 @Composable
-fun GreetingPreview() {
+private fun MoneyNotePreview() {
     MONEYNOTETheme {
-        Greeting("Android")
+        MoneyNoteApp("1.0")
     }
 }

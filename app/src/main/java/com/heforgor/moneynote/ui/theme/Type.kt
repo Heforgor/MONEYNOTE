@@ -2,33 +2,48 @@ package com.heforgor.moneynote.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.heforgor.moneynote.R
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+private val Pretendard = FontFamily(
+    Font(R.font.pretendard_regular, FontWeight.Normal),
+    Font(R.font.pretendard_medium, FontWeight.Medium),
+    Font(R.font.pretendard_semibold, FontWeight.SemiBold),
+    Font(R.font.pretendard_bold, FontWeight.Bold)
 )
+
+private fun TextStyle.pretendard(weight: FontWeight = FontWeight.Medium): TextStyle =
+    copy(fontFamily = Pretendard, fontWeight = weight)
+
+private val defaults = Typography()
+
+val Typography = Typography(
+    displayLarge = defaults.displayLarge.pretendard(FontWeight.Bold),
+    displayMedium = defaults.displayMedium.pretendard(FontWeight.Bold),
+    displaySmall = defaults.displaySmall.pretendard(FontWeight.Bold),
+    headlineLarge = defaults.headlineLarge.pretendard(FontWeight.SemiBold),
+    headlineMedium = defaults.headlineMedium.pretendard(FontWeight.SemiBold),
+    headlineSmall = defaults.headlineSmall.pretendard(FontWeight.SemiBold),
+    titleLarge = defaults.titleLarge.pretendard(FontWeight.SemiBold),
+    titleMedium = defaults.titleMedium.pretendard(FontWeight.SemiBold),
+    titleSmall = defaults.titleSmall.pretendard(FontWeight.SemiBold),
+    bodyLarge = defaults.bodyLarge.pretendard(),
+    bodyMedium = defaults.bodyMedium.pretendard(),
+    bodySmall = defaults.bodySmall.pretendard(FontWeight.Normal),
+    labelLarge = defaults.labelLarge.pretendard(FontWeight.SemiBold),
+    labelMedium = defaults.labelMedium.pretendard(),
+    labelSmall = defaults.labelSmall.pretendard()
+)
+
+internal object MoneyNoteText {
+    val ScreenTitle = Typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 26.sp)
+    val DialogTitle = Typography.titleLarge
+    val Body = Typography.bodyLarge
+    val InputValue = Body.copy(fontSize = 18.sp, lineHeight = 24.sp)
+    val Button = Typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 22.sp)
+    val Supporting = Typography.bodyMedium
+    val Amount = Body.copy(fontSize = 18.sp)
+}
