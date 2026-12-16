@@ -5,14 +5,18 @@ set -euo pipefail
 apk=${1:?Release APK is required}
 package=com.heforgor.moneynote
 image='system-images;android-35;google_apis;x86_64'
+avd=moneynote-ci
 logs="$RUNNER_TEMP/moneynote-smoke"
-mkdir -p "$logs"
+export ANDROID_USER_HOME="$RUNNER_TEMP/moneynote-android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$logs" "$ANDROID_AVD_HOME"
 
 adb="$ANDROID_HOME/platform-tools/adb"
+emulator="$ANDROID_HOME/emulator/emulator"
 export ANDROID_SERIAL=emulator-5554
 emulator_pid=
 cleanup() {
-    if [[ -n $emulator_pid ]]; then
+    if [[ -n $emulator_pid ]] && kill -0 "$emulator_pid" 2>/dev/null; then
         timeout 10s "$adb" logcat -d -b crash -v threadtime > "$logs/crash.log" 2>&1 || true
         timeout 10s "$adb" logcat -d -b main -b system -t 500 -v threadtime > "$logs/logcat.log" 2>&1 || true
         timeout 10s "$adb" emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
@@ -22,15 +26,29 @@ trap cleanup EXIT
 
 test -c /dev/kvm
 sudo chmod a+rw /dev/kvm
-printf 'no\n' | avdmanager create avd --name moneynote-ci --package "$image" --force
-"$ANDROID_HOME/emulator/emulator" -avd moneynote-ci -port 5554 -no-window \
+printf 'no\n' | avdmanager create avd --name "$avd" --package "$image" \
+    --path "$ANDROID_AVD_HOME/$avd.avd" --force 2>&1 | tee "$logs/avd-create.log"
+"$emulator" -list-avds 2>&1 | tee "$logs/avd-list.log"
+if [[ ! -s "$ANDROID_AVD_HOME/$avd.ini" ]] || ! grep -Fxq "$avd" "$logs/avd-list.log"; then
+    echo "Emulator cannot find AVD $avd in $ANDROID_AVD_HOME." >&2
+    exit 1
+fi
+
+"$emulator" -avd "$avd" -port 5554 -no-window \
     -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect \
     > "$logs/emulator.log" 2>&1 &
 emulator_pid=$!
 
 booted=false
 for ((attempt = 0; attempt < 90; attempt++)); do
-    kill -0 "$emulator_pid"
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then
+        emulator_status=0
+        wait "$emulator_pid" || emulator_status=$?
+        emulator_pid=
+        echo "Emulator exited before Android boot completed (exit $emulator_status)." >&2
+        tail -n 80 "$logs/emulator.log" >&2
+        exit 1
+    fi
     if [[ $(timeout 4s "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] &&
         timeout 4s "$adb" shell cmd package list packages >/dev/null 2>&1; then
         booted=true
