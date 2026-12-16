@@ -4,4 +4,5 @@
         <exclude domain="database" path="moneynote-ledger.db-wal"/>
         <exclude domain="database" path="moneynote-ledger.db-shm"/>
         <exclude domain="database" path="moneynote-ledger.db-journal"/>
+        <exclude domain="sharedpref" path="ledger-message-settings.xml"/>
 </full-backup-content>

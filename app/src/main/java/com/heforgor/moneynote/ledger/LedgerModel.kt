@@ -10,6 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -73,7 +77,157 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     val original: TradeDraft? get() = initialDraft
     val dirty: Boolean get() = draft != initialDraft
 
-    init { connect() }
+    val messageSettings = MessageSettings(application)
+    val messageCollection = MessageCollection(application)
+    private val toolbar = database.tools()
+    val inbox = toolbar.observeMessages()
+    val tradeTags = repository.dao.observeTradeTags()
+    var favorites by mutableStateOf<List<FavoriteTrade>>(emptyList())
+        private set
+    val favoriteIds get() = favorites.map(FavoriteTrade::sourceId).toSet()
+    var favoriteAdded by mutableStateOf(false)
+    var messageReview by mutableStateOf<LedgerMessage?>(null)
+        private set
+    private var reviewQueue: List<String> = emptyList()
+    private var reviewItems: List<LedgerMessage> = emptyList()
+    val reviewProgress get() = "${reviewQueue.indexOf(messageReview?.id) + 1}/${reviewQueue.size}"
+
+    init {
+        connect()
+        migrateFavorites()
+    }
+
+    private fun migrateFavorites() {
+        viewModelScope.launch {
+            val old = getApplication<Application>().getSharedPreferences("ledger-favorites", Application.MODE_PRIVATE)
+            val ids = old.getStringSet("trade-ids", emptySet()).orEmpty().sorted()
+            if (ids.isNotEmpty()) {
+                database.withTransaction {
+                    val position = (toolbar.favorites().maxOfOrNull(FavoriteTrade::position) ?: -1) + 1
+                    ids.forEachIndexed { index, id ->
+                        if (repository.dao.trade(id) != null) {
+                            toolbar.insertFavorite(FavoriteTrade.from(repository.load(id), position + index))
+                        }
+                    }
+                }
+                old.edit().remove("trade-ids").apply()
+            }
+            toolbar.observeFavorites().collect { favorites = it }
+        }
+    }
+
+    fun toggleFavorite() {
+        val entry = draft?.takeIf { it.revision != null && !dirty } ?: return
+        runAction {
+            val current = toolbar.favorites()
+            if (current.any { it.sourceId == entry.id }) toolbar.deleteFavorite(entry.id)
+            else {
+                toolbar.insertFavorite(FavoriteTrade.from(entry, (current.maxOfOrNull(FavoriteTrade::position) ?: -1) + 1))
+                favoriteAdded = true
+            }
+        }
+    }
+
+    fun deleteFavorite(id: String) = runAction { toolbar.deleteFavorite(id) }
+
+    fun reorderFavorites(ids: List<String>) = runAction {
+        database.withTransaction {
+            require(ids.toSet() == toolbar.favorites().map(FavoriteTrade::sourceId).toSet()) { "목록이 변경되었습니다." }
+            ids.forEachIndexed { position, id -> toolbar.orderFavorite(id, position) }
+        }
+    }
+
+    fun openFavorite(item: FavoriteTrade) {
+        if (!ready || busy || dirty || messageReview != null) return
+        val original = item.draft()
+        setInitial(original.copy(
+            assetId = original.assetId?.takeIf { id -> snapshot.assets.any { it.id == id && snapshot.assetSettings.visible(it) } },
+            destinationId = original.destinationId?.takeIf { id -> snapshot.assets.any { it.id == id && snapshot.assetSettings.visible(it) } },
+            categoryId = original.categoryId?.takeIf { id -> snapshot.categories.any {
+                it.id == id && it.selectable(snapshot.categories.firstOrNull { parent -> parent.id == it.parentId }) &&
+                    (it.parentId == null || snapshot.showSubcategories(it.kind))
+            } },
+            tagIds = original.tagIds.intersect(snapshot.tags.filter(Tag::active).map(Tag::id).toSet())
+        ), copied = true)
+    }
+
+    fun reviewMessages(entries: List<LedgerMessage>, first: LedgerMessage) {
+        if (!ready || busy || draft != null) return
+        reviewItems = entries.dropWhile { it.id != first.id } + entries.takeWhile { it.id != first.id }
+        reviewQueue = reviewItems.map(LedgerMessage::id)
+        openMessage(first)
+    }
+
+    fun reviewClipboard(body: String) {
+        if (!ready || busy || draft != null) return
+        if (body.length > 12_000) {
+            showError("클립보드의 문자가 너무 깁니다. 거래 알림 한 건을 복사해 주세요.")
+            return
+        }
+        val message = LedgerMessage(ledgerId(), "clipboard", "", System.currentTimeMillis(), body)
+        if (parsedMessage(message) == null) {
+            showError("클립보드에서 금융 거래를 확인할 수 없습니다.")
+            return
+        }
+        reviewItems = emptyList()
+        reviewQueue = emptyList()
+        openMessage(message)
+    }
+
+    fun parsedMessage(message: LedgerMessage): ParsedMessage? =
+        analyzeMessage(message.body, message.receivedAt, messageSettings.removals)
+
+    private fun openMessage(message: LedgerMessage) {
+        val parsed = parsedMessage(message)
+        val received = Instant.ofEpochMilli(message.receivedAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        val dateTime = parsed?.occurredAt ?: received
+        val asset = linkedMessageAsset(message, snapshot.assets, snapshot.assetSettings)
+        val category = parsed?.let {
+            if (it.kind == TradeKind.EXPENSE && it.title.isNotBlank()) expenseCategory(it.title, snapshot)
+            else snapshot.trades.filter { trade -> it.title.isNotBlank() && trade.kind == it.kind && trade.title.equals(it.title, true) }
+                .mapNotNull(Trade::categoryId).distinct().singleOrNull()?.takeIf { id ->
+                    snapshot.categories.any { category -> category.id == id && category.active }
+                }
+        }
+        messageReview = message
+        error = null
+        setInitial(TradeDraft(kind = parsed?.kind ?: TradeKind.EXPENSE, day = dateTime.toLocalDate(),
+            time = dateTime.toLocalTime().withSecond(0).withNano(0), amount = parsed?.amount?.toString().orEmpty(),
+            title = parsed?.title.orEmpty(), categoryId = category,
+            assetId = asset?.id?.takeUnless { parsed?.kind == TradeKind.TRANSFER }), copied = true)
+    }
+
+    fun attachCreatedMessageAsset(id: String, destination: Boolean = false) {
+        if (messageReview != null) draft = draft?.let {
+            if (destination && it.kind == TradeKind.TRANSFER) it.copy(destinationId = id) else it.copy(assetId = id)
+        }
+    }
+
+    fun advanceMessage(delete: Boolean) {
+        val current = messageReview ?: return
+        runAction {
+            if (delete && current.channel != "clipboard") toolbar.consumeMessages(listOf(current.id))
+            nextMessage(current)
+        }
+    }
+
+    fun deleteMessages(ids: Set<String>) = runAction {
+        database.withTransaction {
+            ids.toList().chunked(500).forEach { toolbar.consumeMessages(it) }
+        }
+    }
+
+    private suspend fun nextMessage(current: LedgerMessage) {
+        val stillPending = inbox.first().map(LedgerMessage::id).toSet()
+        val next = reviewItems.drop(reviewQueue.indexOf(current.id) + 1).firstOrNull { it.id in stillPending }
+        if (next != null) openMessage(next)
+        else {
+            messageReview = null
+            reviewQueue = emptyList()
+            reviewItems = emptyList()
+            setInitial(null)
+        }
+    }
 
     fun connect() {
         if (ready || busy) return
@@ -115,20 +269,7 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
         if (id != null) runAction { setInitial(repository.load(id)) }
     }
 
-    private val favoritePreferences = application.getSharedPreferences("ledger-favorites", Application.MODE_PRIVATE)
-    var favoriteIds by mutableStateOf(favoritePreferences.getStringSet("trade-ids", emptySet()).orEmpty().toSet())
-        private set
 
-    fun toggleFavorite() {
-        val entry = draft?.takeIf { it.revision != null && !dirty } ?: return
-        val updated = if (entry.id in favoriteIds) favoriteIds - entry.id else favoriteIds + entry.id
-        runAction {
-            require(withContext(Dispatchers.IO) {
-                favoritePreferences.edit().putStringSet("trade-ids", updated).commit()
-            }) { "자주사용 항목을 저장하지 못했습니다." }
-            favoriteIds = updated
-        }
-    }
 
     var copiedDraft by mutableStateOf(false)
         private set
@@ -246,7 +387,12 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun clear() {
-        if (!busy) setInitial(null)
+        if (!busy) {
+            messageReview = null
+            reviewQueue = emptyList()
+            reviewItems = emptyList()
+            setInitial(null)
+        }
     }
 
     fun openQuick() {
@@ -338,14 +484,18 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     fun save(keepEntering: Boolean, onSaved: (TradeDraft) -> Unit) {
         val entry = draft ?: return
         val fromQuick = quickEditingId == entry.id
+        val inbound = messageReview
         runAction {
             try {
-                repository.save(entry)
+                if (inbound != null && inbound.channel != "clipboard") repository.saveMessage(inbound.id, entry)
+                else repository.save(entry)
             } catch (failure: TradeInputException) {
                 if (fromQuick) quickRequiredField = failure.field
                 throw failure
             }
-            if (fromQuick) {
+            if (inbound != null) {
+                nextMessage(inbound)
+            } else if (fromQuick) {
                 quickDrafts = quickDrafts.filterNot { it.id == entry.id }
                 finishQuickEdit()
                 if (quickDrafts.isEmpty()) quickOpen = false

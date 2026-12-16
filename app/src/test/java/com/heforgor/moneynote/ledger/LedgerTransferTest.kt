@@ -93,7 +93,7 @@ class LedgerTransferTest {
             val store = LedgerBackupStore(context, db)
             store.createSnapshot(file)
             val plan = store.inspectFile(file)
-            assertEquals(5, plan.databaseVersion)
+            assertEquals(6, plan.databaseVersion)
             repo.save(repo.load(payment.id).copy(feeAmount = ""))
             assertNull(dao.transferFee(payment.id))
             assertNotNull(dao.trade(payment.id))

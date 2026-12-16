@@ -101,6 +101,13 @@ internal class LedgerRepository(
         write(prepare(draft))
     }
 
+    suspend fun saveMessage(messageId: String, draft: TradeDraft) = db.withTransaction {
+        require(draft.revision == null && db.tools().consumeMessages(listOf(messageId)) == 1) {
+            "이미 처리한 문자입니다."
+        }
+        write(prepare(draft))
+    }
+
     suspend fun saveBatch(drafts: List<TradeDraft>) = db.withTransaction {
         require(drafts.isNotEmpty() && drafts.all { it.revision == null } &&
             drafts.map { it.id }.distinct().size == drafts.size) { "저장할 임시 거래를 확인해 주세요." }
@@ -122,7 +129,7 @@ internal class LedgerRepository(
             require(draft.kind == TradeKind.TRANSFER) { "이체에만 수수료를 추가할 수 있습니다." }
             requireNotNull(parseAmount(draft.feeAmount)) { "수수료는 1원 이상의 유효한 금액을 입력하세요." }
         }
-        val amount = parseAmount(draft.amount)
+        val amount = parseTradeAmount(draft.amount, draft.kind)
             ?: throw TradeInputException(draft.id, RequiredTradeField.AMOUNT, "1원 이상의 유효한 금액을 입력하세요.")
         val assetId = requiredAsset(draft, draft.assetId, previous?.assetId, RequiredTradeField.ASSET)
         val destination = if (draft.kind == TradeKind.TRANSFER) {

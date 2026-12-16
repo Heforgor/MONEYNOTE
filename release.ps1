@@ -158,16 +158,33 @@ try {
     Assert-NewRelease $history
     $head = Invoke-Checked git @('rev-parse','HEAD')
     function Assert-PublishReady {
-        if (@(Invoke-Checked git @('status','--porcelain')).Count) { throw 'Publishing requires a clean working tree.' }
+        if (@(Invoke-Checked git @('status','--porcelain','--untracked-files=all')).Count) { throw 'Publishing requires a clean working tree.' }
         if ((Invoke-Checked git @('branch','--show-current')) -ne 'main' -or
             (Invoke-Checked git @('rev-parse','HEAD')) -ne $head) { throw 'Publishing requires the original main commit.' }
         $remote = Invoke-Checked git @('ls-remote','--exit-code','origin','refs/heads/main')
         if (($remote -split '\s+')[0] -ne $head) { throw 'HEAD must equal remote main.' }
-        $run = ((Invoke-Checked gh @('run','list','--repo',$repo,'--workflow','android-ci.yml',
-            '--branch','main','--event','push','--commit',$head,'--limit','1','--json','status,conclusion,headSha')) |
-            Out-String | ConvertFrom-Json) | Select-Object -First 1
-        if (!$run -or $run.headSha -ne $head -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
-            throw 'Android CI must pass for this main commit.'
+        $runsUrl = "repos/$repo/actions/workflows/android-ci.yml/runs?branch=main&event=push&head_sha=$head&per_page=1"
+        $runs = (Invoke-Checked gh @('api', $runsUrl) | Out-String | ConvertFrom-Json).workflow_runs
+        $run = $runs | Select-Object -First 1
+        if (!$run -or $run.head_sha -ne $head -or $run.head_branch -ne 'main' -or $run.event -ne 'push' -or
+            $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or !$run.id -or !$run.run_attempt) {
+            throw 'The latest Android CI run must succeed for this main commit.'
+        }
+        $jobsUrl = "repos/$repo/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100"
+        $jobs = (Invoke-Checked gh @('api', $jobsUrl) | Out-String | ConvertFrom-Json).jobs
+        $required = @{
+            'build-and-test' = 'Run unit tests and Android Lint'
+            'release-smoke-test' = 'Verify Release launch and navigation'
+        }
+        foreach ($name in $required.Keys) {
+            $job = @($jobs | Where-Object { $_.name -ceq $name })
+            if ($job.Count -ne 1 -or $job[0].status -ne 'completed' -or $job[0].conclusion -ne 'success') {
+                throw "Android CI job '$name' must run and succeed in the latest attempt. $($run.html_url)"
+            }
+            $step = @($job[0].steps | Where-Object { $_.name -ceq $required[$name] })
+            if ($step.Count -ne 1 -or $step[0].status -ne 'completed' -or $step[0].conclusion -ne 'success') {
+                throw "Android CI verification step for '$name' did not succeed. $($run.html_url)"
+            }
         }
     }
     if ($Publish) { Assert-PublishReady }
@@ -242,6 +259,8 @@ try {
     if (($remoteTag -split '\s+')[0] -ne $head) { throw 'Remote tag does not point at the verified commit.' }
     Invoke-Checked gh @('release','create',$tag,$candidate,$checksum,'--repo',$repo,'--verify-tag','--draft',
         '--title',"MONEYNOTE $tag",'--generate-notes','--fail-on-no-commits')
+    $stage = "rechecking release conditions before publishing draft $tag"
+    Assert-PublishReady
     $stage = "publishing draft $tag"
     Invoke-Checked gh @('release','edit',$tag,'--repo',$repo,'--draft=false','--latest')
 } catch {

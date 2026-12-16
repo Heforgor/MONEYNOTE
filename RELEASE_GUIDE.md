@@ -5,7 +5,7 @@
 - 저장소는 `heforgor/MONEYNOTE`, 출시 브랜치는 `main`, APK 패키지는 `com.heforgor.moneynote`다.
 - 최초 정식 버전은 `1.0.0`이며 `versionCode`는 기존 개발 빌드의 1보다 큰 2다. 스크립트는 최신 정식 버전의 패치를 기본으로 증가시키고 APK의 코드가 직전 정식판보다 큰지 검사한다.
 - Android Studio JBR 또는 JDK 17 이상, Android SDK Platform 37과 Build-Tools 36.0.0, Git 및 저장소에 접근할 수 있는 GitHub CLI 계정이 필요하다. 도구 버전 기준은 [AGP 9.5 호환성 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)를 따른다.
-- `android-ci.yml`은 main 푸시 및 PR에서 앱을 컴파일하고 Robolectric 금융·Room·백업 테스트를 실행한다. 실기기 테스트와 서명은 로컬에서 진행한다.
+- `android-ci.yml`은 main 푸시 및 PR에서 `build-and-test`가 기존 Robolectric 금융·Room·백업 테스트와 Android Lint를 실행한다. `release-smoke-test`는 빈 API 35 에뮬레이터에 임시 키로 서명한 R8 Release를 설치하고 앱 시작과 통계·자산·더보기 진입을 확인한다. 실패 시 Actions의 해당 Job 로그와 보존된 검사 보고서 또는 에뮬레이터 로그를 확인한다. 정식 서명과 실기기 테스트는 로컬에서 진행한다.
 
 ## 서명 키
 
@@ -52,7 +52,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1 -Ver
 ```
 
 1. 게시하려는 커밋을 검토해 main에 별도로 커밋·푸시한다. 로컬 작업 트리가 깨끗하고 HEAD가 원격 main과 일치해야 한다.
-2. 같은 main 커밋의 [Android CI](https://github.com/heforgor/MONEYNOTE/actions)가 성공했는지 확인한다. 스크립트도 이를 확인한다.
+2. 같은 main 커밋의 최신 [Android CI](https://github.com/heforgor/MONEYNOTE/actions) 시도에서 두 필수 Job이 모두 완료되고 성공해야 한다. 한 Job만 재실행하면 최신 시도에 다른 Job이 빠질 수 있으므로 재실행할 때는 전체 Job을 실행한다. 스크립트는 시작할 때, 실기기 검증 후 태그를 만들 때, 초안을 공개하기 직전에 이 조건을 다시 확인한다.
 3. 후보는 `build\releases\v1.0.0\MONEYNOTE-1.0.0.apk`와 `.apk.sha256`으로 출력된다. 게시 명령은 새 후보를 검증한 뒤 실제 기기 검증을 기다린다.
 4. 실제 검증을 마친 뒤 정확한 `v1.0.0`을 터미널에 입력한다. 스크립트가 원격 태그를 만들고 APK와 해시를 초안에 업로드한 뒤 정식 릴리스로 전환한다. 다음 버전에는 `-Version`을 생략할 수 있다. 게시 절차는 [GitHub CLI 릴리스 문서](https://cli.github.com/manual/gh_release_create)를 참고한다.
 5. [MONEYNOTE 저장소 URL](https://github.com/heforgor/MONEYNOTE)을 Obtainium에 추가한다. GitHub에서 해당 저장소와 Release APK를 읽을 수 있어야 하며, 공개 배포를 위해 저장소 설정을 자동 변경하지 않는다. [Obtainium](https://github.com/ImranR98/Obtainium)

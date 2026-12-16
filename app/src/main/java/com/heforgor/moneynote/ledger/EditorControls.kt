@@ -160,7 +160,7 @@ private fun PanelDivider() {
 }
 
 @Composable
-private fun PanelGridRow(columns: Int, minHeight: Dp, content: @Composable BoxScope.(Int) -> Unit) {
+internal fun PanelGridRow(columns: Int, minHeight: Dp, content: @Composable BoxScope.(Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         repeat(columns) { column ->
             if (column > 0) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)

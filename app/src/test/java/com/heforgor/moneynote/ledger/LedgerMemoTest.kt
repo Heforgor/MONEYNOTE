@@ -126,6 +126,41 @@ class LedgerMemoTest {
         }
     }
 
+    @Test fun versionFiveBackupAndNewFavoritesRoundTripWithoutInboxContent() = runBlocking {
+        createOldDatabase(5) { db ->
+            db.execSQL("PRAGMA application_id = $MONEYNOTE_SQLITE_ID")
+            db.execSQL("INSERT INTO assets VALUES ('old-bank','BANK','가상 자산',4500,0,1)")
+        }
+        val older = File.createTempFile("version-five", ".sqlite", context.cacheDir)
+        val current = File.createTempFile("version-six", ".sqlite", context.cacheDir)
+        try {
+            context.getDatabasePath(databaseName).copyTo(older, overwrite = true)
+            withDatabase { db ->
+                val backup = LedgerBackupStore(context, db)
+                val oldPlan = backup.inspectFile(older)
+                assertEquals(5, oldPlan.databaseVersion)
+                assertEquals(4500L, db.ledger().asset("old-bank")?.openingBalance)
+                backup.restore(oldPlan)
+                val toolbar = db.tools()
+                val saved = FavoriteTrade.from(TradeDraft(assetId = "old-bank", title = "가상 서식", amount = "12"), 0)
+                val sample = LedgerMessage("sample", "sms", "12341234", 1L, "가상 원문")
+                toolbar.insertFavorite(saved)
+                toolbar.insertMessage(sample)
+                backup.createSnapshot(current)
+                openBackupReadOnly(current).use { file ->
+                    file.readRows("SELECT * FROM ledger_messages").use { assertFalse(it.moveToFirst()) }
+                }
+                toolbar.deleteFavorite(saved.sourceId)
+                backup.restore(backup.inspectFile(current))
+                assertEquals(listOf(saved), toolbar.favorites())
+                assertEquals(listOf(sample), toolbar.observeMessages().first())
+            }
+        } finally {
+            deleteBackupFile(older)
+            deleteBackupFile(current)
+        }
+    }
+
     @Test fun versionFourPreservesLinkedTransferFeesThroughAssetSchemaUpdate() = runBlocking {
         createOldDatabase(4) { db ->
             db.execSQL("PRAGMA application_id = $MONEYNOTE_SQLITE_ID")
@@ -183,7 +218,8 @@ class LedgerMemoTest {
 
     private suspend fun withDatabase(block: suspend (LedgerDatabase) -> Unit) {
         val db = Room.databaseBuilder(context, LedgerDatabase::class.java, databaseName)
-            .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4, LedgerDatabase.MIGRATION_4_5).build()
+            .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4,
+                LedgerDatabase.MIGRATION_4_5, LedgerDatabase.MIGRATION_5_6).build()
         try {
             block(db)
         } finally {

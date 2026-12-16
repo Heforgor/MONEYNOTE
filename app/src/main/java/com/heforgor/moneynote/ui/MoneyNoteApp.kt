@@ -86,12 +86,15 @@ private enum class Section(val label: String, val icon: Glyph) {
     More("더보기", Glyph.More)
 }
 
+private enum class LedgerTool { Inbox, MessageSettings, MoreMessageSettings, FinancialApps, Favorites, Search, Filter }
+
 private enum class LedgerTab(val label: String) {
     Daily("일일"), Calendar("달력"), Yearly("월별"), Settlement("결산"), Memo("메모")
 }
 
 @Composable
 internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
+    var tool by rememberSaveable { mutableStateOf<LedgerTool?>(null) }
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var ledgerTab by rememberSaveable { mutableStateOf(LedgerTab.Daily) }
     var selectedYear by rememberSaveable { mutableStateOf(YearMonth.now().year) }
@@ -110,7 +113,7 @@ internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
     }
 
     val onSaved: (LocalDate) -> Unit = { day ->
-        if (section == Section.Ledger) {
+        if (section == Section.Ledger && tool == null) {
             if (detailOpen) moveToDay(day) else monthKey = YearMonth.from(day).toString()
         }
     }
@@ -129,7 +132,8 @@ internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
                 mainState.SaveableStateProvider("main-sections") {
                 MainSections(
                     versionName, ledger, YearMonth.parse(monthKey), ledgerTab, selectedYear, selectedDay,
-                    section = section, onSection = { section = it },
+                    section = section, onSection = { section = it; tool = null },
+                    tool = tool, onTool = { tool = it },
                     onMonth = { monthKey = it.toString() },
                     onTab = { ledgerTab = it },
                     onYear = { selectedYear = it },
@@ -141,7 +145,7 @@ internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
             }
         }
         if (ledger != null && selectedDay != null) {
-            val showDetail = detailOpen && !editing && !ledger.quickOpen
+            val showDetail = detailOpen && tool == null && !editing && !ledger.quickOpen
             AnimatedVisibility(visible = showDetail, enter = EnterTransition.None, exit = ExitTransition.None) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                     Box(
@@ -201,7 +205,8 @@ private fun MainSections(
     versionName: String, ledger: LedgerModel?, selectedMonth: YearMonth, tab: LedgerTab,
     year: Int, selectedDay: LocalDate?, onMonth: (YearMonth) -> Unit, onTab: (LedgerTab) -> Unit,
     onYear: (Int) -> Unit, onDay: (LocalDate) -> Unit, onWeek: (YearMonth) -> Unit, onBudget: () -> Unit,
-    section: Section, onSection: (Section) -> Unit
+    section: Section, onSection: (Section) -> Unit,
+    tool: LedgerTool?, onTool: (LedgerTool?) -> Unit
 ) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var categoriesOpen by rememberSaveable { mutableStateOf(false) }
@@ -225,13 +230,24 @@ private fun MainSections(
         containerColor = colors.background,
         contentColor = colors.onSurface,
         bottomBar = {
-            LedgerBottomNavigation(section, onSection)
+            if (tool == null || tool == LedgerTool.Search || tool == LedgerTool.Favorites) LedgerBottomNavigation(section, onSection)
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when (section) {
+            if (tool != null && ledger != null) {
+                when (tool) {
+                    LedgerTool.Inbox -> MessageInbox(ledger, { onTool(LedgerTool.MessageSettings) },
+                        { onTool(null) }, onApps = { onTool(LedgerTool.FinancialApps) })
+                    LedgerTool.MessageSettings -> MessageSettingsScreen(ledger, { onTool(LedgerTool.Inbox) })
+                    LedgerTool.MoreMessageSettings -> MessageSettingsScreen(ledger, { onTool(null) })
+                    LedgerTool.FinancialApps -> MessageSettingsScreen(ledger, { onTool(LedgerTool.Inbox) }, startAtApps = true)
+                    LedgerTool.Favorites -> FavoriteTradesScreen(ledger) { onTool(null) }
+                    LedgerTool.Search -> LedgerSearchScreen(ledger) { onTool(null) }
+                    LedgerTool.Filter -> LedgerFilterScreen(ledger, selectedMonth) { onTool(null) }
+                }
+            } else when (section) {
                 Section.Ledger -> LedgerScreen(
-                    selectedMonth, ledger, tab, year, selectedDay, onMonth, onTab, onYear, onDay, onWeek, onBudget
+                    selectedMonth, ledger, tab, year, selectedDay, onMonth, onTab, onYear, onDay, onWeek, onBudget, onTool
                 )
                 Section.Statistics -> if (ledger != null) LedgerStatisticsScreen(ledger)
                     else EmptyState(Modifier.fillMaxWidth(), Glyph.Chart)
@@ -241,7 +257,8 @@ private fun MainSections(
                 else MoreScreen(
                     versionName, if (ledger?.ready == true) ({ backupOpen = true }) else null,
                     if (ledger?.ready == true) ({ categoriesOpen = true }) else null,
-                    if (ledger?.ready == true) ({ settingsOpen = true }) else null
+                    if (ledger?.ready == true) ({ settingsOpen = true }) else null,
+                    if (ledger?.ready == true) ({ onTool(LedgerTool.MoreMessageSettings) }) else null
                 )
             }
         }
@@ -298,7 +315,8 @@ private fun CategorySettings(model: LedgerModel, onBack: () -> Unit) {
 private fun LedgerScreen(
     month: YearMonth, model: LedgerModel?, tab: LedgerTab, year: Int, selectedDay: LocalDate?,
     onMonth: (YearMonth) -> Unit, onTab: (LedgerTab) -> Unit, onYear: (Int) -> Unit,
-    onDay: (LocalDate) -> Unit, onWeek: (YearMonth) -> Unit, onBudget: () -> Unit
+    onDay: (LocalDate) -> Unit, onWeek: (YearMonth) -> Unit, onBudget: () -> Unit,
+    onTool: (LedgerTool) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     var pickMonth by rememberSaveable { mutableStateOf(false) }
@@ -334,10 +352,13 @@ private fun LedgerScreen(
                     LineIcon(Glyph.Right, colors.onSurface, 22)
                 }
                 Row(Modifier.weight(1.55f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for ((glyph, name) in listOf(Glyph.Message to "문자", Glyph.Star to "즐겨찾기",
-                        Glyph.Search to "검색", Glyph.Filter to "필터")) {
-                        IconButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f)
-                            .semantics { contentDescription = name }) { LineIcon(glyph, colors.onSurface, 24) }
+                    for ((glyph, name, destination) in listOf(
+                        Triple(Glyph.Message, "문자함", LedgerTool.Inbox), Triple(Glyph.Star, "자주 사용하는 내역", LedgerTool.Favorites),
+                        Triple(Glyph.Search, "검색", LedgerTool.Search), Triple(Glyph.Filter, "필터", LedgerTool.Filter)
+                    )) {
+                        IconButton(onClick = { pickMonth = false; onTool(destination) },
+                            enabled = model?.ready == true && !model.busy, modifier = Modifier.weight(1f)
+                                .semantics { contentDescription = name }) { LineIcon(glyph, colors.onSurface, 24) }
                     }
                 }
             }
@@ -392,7 +413,7 @@ private fun LedgerScreen(
 }
 
 @Composable
-private fun LedgerQuickActions(model: LedgerModel?) {
+internal fun LedgerQuickActions(model: LedgerModel?) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().background(colors.surface)
@@ -436,7 +457,8 @@ private fun LedgerQuickActions(model: LedgerModel?) {
 
 @Composable
 private fun MoreScreen(
-    versionName: String, onBackup: (() -> Unit)?, onCategories: (() -> Unit)?, onSettings: (() -> Unit)?
+    versionName: String, onBackup: (() -> Unit)?, onCategories: (() -> Unit)?, onSettings: (() -> Unit)?,
+    onMessages: (() -> Unit)?
 ) {
     val colors = MaterialTheme.colorScheme
     val shortcuts = listOf(
@@ -472,6 +494,7 @@ private fun MoreScreen(
                                 "백업/복원" -> onBackup
                                 "분류 설정" -> onCategories
                                 "설정관리" -> onSettings
+                                "문자설정" -> onMessages
                                 else -> null
                             })
                     }
@@ -549,7 +572,7 @@ internal fun LedgerUnderlineTabs(
 @Composable
 internal fun AmountSummary(
     first: String, second: String, firstColor: Color, secondColor: Color,
-    amounts: List<String> = listOf("0", "0", "0"), flat: Boolean = false
+    amounts: List<String> = listOf("0", "0", "0"), flat: Boolean = false, third: String = "합계"
 ) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
@@ -562,7 +585,7 @@ internal fun AmountSummary(
     Column(Modifier.fillMaxWidth()) {
         if (flat) HorizontalDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth().then(layout), verticalAlignment = Alignment.CenterVertically) {
-            listOf(first to firstColor, second to secondColor, "합계" to colors.onSurface)
+            listOf(first to firstColor, second to secondColor, third to colors.onSurface)
                 .forEachIndexed { index, (label, color) ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(

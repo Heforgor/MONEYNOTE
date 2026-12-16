@@ -161,6 +161,10 @@ internal interface LedgerDao {
     suspend fun assetTrades(id: String): List<Trade>
     @Query("SELECT * FROM assets")
     suspend fun assetList(): List<Asset>
+    @Query("SELECT * FROM trade_tags")
+    fun observeTradeTags(): Flow<List<TradeTag>>
+    @Query("SELECT * FROM trades WHERE kind = :kind AND title = :title AND categoryId IS NOT NULL")
+    suspend fun messageHistory(kind: TradeKind, title: String): List<Trade>
     @Query("SELECT * FROM assets WHERE id = :id")
     suspend fun asset(id: String): Asset?
     @Query("SELECT * FROM categories WHERE id = :id")
@@ -205,13 +209,15 @@ internal interface LedgerDao {
 
 @Database(
     entities = [Trade::class, Category::class, Asset::class, Tag::class, TradeTag::class, TradePhoto::class, DayMemo::class, Budget::class,
-        AssetGroup::class, AssetProfile::class, AssetAdjustment::class, CardExclusion::class],
-    version = 5,
+        AssetGroup::class, AssetProfile::class, AssetAdjustment::class, CardExclusion::class,
+        LedgerMessage::class, FavoriteTrade::class],
+    version = 6,
     exportSchema = true
 )
 internal abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     abstract fun assetData(): AssetDao
+    abstract fun tools(): LedgerToolsDao
 
     companion object {
         const val NAME = "moneynote-ledger.db"
@@ -271,11 +277,25 @@ internal abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        const val V5_IDENTITY = "a40858c62954f1dbf42ef8f40944cf2b"
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE ledger_messages (
+                    id TEXT NOT NULL PRIMARY KEY, channel TEXT NOT NULL, sender TEXT NOT NULL,
+                    receivedAt INTEGER NOT NULL, body TEXT NOT NULL, pending INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE favorite_trades (
+                    sourceId TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, amount TEXT NOT NULL,
+                    categoryId TEXT, assetId TEXT, destinationId TEXT, title TEXT NOT NULL,
+                    memo TEXT NOT NULL, tagIds TEXT NOT NULL, position INTEGER NOT NULL)""")
+            }
+        }
+
         @Volatile private var instance: LedgerDatabase? = null
 
         fun open(context: Context): LedgerDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, LedgerDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
         }
     }
 }

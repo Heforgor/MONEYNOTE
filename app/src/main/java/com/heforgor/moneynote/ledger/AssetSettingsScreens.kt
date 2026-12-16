@@ -140,6 +140,7 @@ internal fun MoreSettings(model: LedgerModel, onBack: () -> Unit) {
         "income" -> CategoryManager(model, TradeKind.INCOME, close)
         "expense" -> CategoryManager(model, TradeKind.EXPENSE, close)
         "budget" -> BudgetScreen(model, onBack = close)
+        "messages" -> MessageSettingsScreen(model, close)
         "tag" -> TagManager(model, emptySet(), close) { close() }
         "subcategory" -> Column {
             EditorBar("소분류 기능", close, MoneyNoteText.ScreenTitle)
@@ -161,7 +162,8 @@ internal fun MoreSettings(model: LedgerModel, onBack: () -> Unit) {
                         "삭제된 자산그룹" to "deletedGroups", "삭제된 자산" to "deletedAssets",
                         "이체지출 설정" to null, "카드지출 반영방법" to null, "카드 이용실적" to "performance"),
                     "분류/반복" to listOf("수입분류 관리" to "income", "지출분류 관리" to "expense", "소분류 기능" to "subcategory",
-                        "예산설정" to "budget", "태그관리" to "tag", "반복관리" to null)
+                        "예산설정" to "budget", "태그관리" to "tag", "반복관리" to null),
+                    "문자" to listOf("문자설정" to "messages")
                 )
                 for ((title, rows) in sections) {
                     Text(title, Modifier.fillMaxWidth().background(colors.surfaceVariant).padding(EntryGutter),

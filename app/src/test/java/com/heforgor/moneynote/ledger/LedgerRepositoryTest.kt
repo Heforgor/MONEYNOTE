@@ -34,6 +34,30 @@ class LedgerRepositoryTest {
         context.deleteDatabase(name)
     }
 
+    @Test fun inboxConsumptionIsAtomicAndFavoriteDoesNotDependOnOriginal() = runBlocking {
+        val message = LedgerMessage("synthetic-message", "sms", "12341234", 0, "테스트 취소 5,000원")
+        val toolbar = db.tools()
+        assertTrue(toolbar.insertMessage(message) > 0)
+        assertEquals(-1L, toolbar.insertMessage(message))
+        val refund = expense(bank, 5000).copy(amount = "-5000", title = "가상 취소")
+        assertTrue(runCatching { repository.saveMessage(message.id, refund.copy(assetId = null)) }.isFailure)
+        assertEquals(listOf(message), toolbar.observeMessages().first())
+        assertTrue(repository.dao.observeTrades().first().isEmpty())
+
+        repository.saveMessage(message.id, refund)
+        assertTrue(toolbar.observeMessages().first().isEmpty())
+        assertTrue(runCatching { repository.saveMessage(message.id, refund.copy(id = ledgerId())) }.isFailure)
+        assertEquals((-5000L).toBigInteger(), totals(repository.dao.observeTrades().first()).expense)
+        assertEquals(5000L.toBigInteger(), balance(repository.dao.asset(bank)!!, repository.dao.observeTrades().first()))
+        val stored = repository.load(refund.id)
+        toolbar.insertFavorite(FavoriteTrade.from(stored, 0))
+        repository.delete(stored.id, stored.revision!!)
+        val favorite = toolbar.favorites().single().draft()
+        assertEquals("-5000", favorite.amount)
+        assertEquals("가상 취소", favorite.title)
+        assertNotEquals(stored.id, favorite.id)
+    }
+
     @Test fun creditCardPaymentChangesBalancesWithoutCountingExpenseAgain() = runBlocking {
         repository.save(expense(card, 500))
         val payment = TradeDraft(kind = TradeKind.TRANSFER, amount = "350",

@@ -28,8 +28,13 @@ import java.time.LocalDate
 
 private enum class AssetPanel { BALANCE, ACCOUNT, CLOSING, PAYMENT }
 
+internal data class MessageAssetHint(val name: String, val phone: String, val keyword: String, val app: String)
+
 @Composable
-internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Unit) {
+internal fun AssetInfoEditor(
+    model: LedgerModel, asset: Asset?, hint: MessageAssetHint? = null, onCreated: ((String) -> Unit)? = null,
+    onBack: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val snapshot = model.snapshot
     val settings = snapshot.assetSettings
@@ -41,13 +46,13 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
     val kind = asset?.kind ?: group?.kind
     val card = kind == AssetKind.CARD
     var groupPicker by rememberSaveable(id) { mutableStateOf(asset == null) }
-    var name by rememberSaveable(id) { mutableStateOf(asset?.name.orEmpty()) }
+    var name by rememberSaveable(id) { mutableStateOf(asset?.name ?: hint?.name.orEmpty()) }
     var memo by rememberSaveable(id) { mutableStateOf(original.memo) }
     var active by rememberSaveable(id) { mutableStateOf(asset?.active ?: true) }
     var include by rememberSaveable(id) { mutableStateOf(original.includeInTotal) }
-    var phone by rememberSaveable(id) { mutableStateOf(original.phone) }
-    var keyword by rememberSaveable(id) { mutableStateOf(original.smsKeyword) }
-    var app by rememberSaveable(id) { mutableStateOf(original.app) }
+    var phone by rememberSaveable(id) { mutableStateOf(hint?.phone ?: original.phone) }
+    var keyword by rememberSaveable(id) { mutableStateOf(hint?.keyword ?: original.smsKeyword) }
+    var app by rememberSaveable(id) { mutableStateOf(hint?.app ?: original.app) }
     var account by rememberSaveable(id) { mutableStateOf(original.paymentAssetId) }
     var closing by rememberSaveable(id) { mutableIntStateOf(original.closingDay ?: DEFAULT_CARD_DAY) }
     var payment by rememberSaveable(id) { mutableIntStateOf(original.paymentDay ?: DEFAULT_CARD_DAY) }
@@ -56,6 +61,12 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
     var negative by rememberSaveable(id) { mutableStateOf(false) }
     var target by rememberSaveable(id) { mutableStateOf<Long?>(null) }
     var delete by rememberSaveable(id) { mutableStateOf(false) }
+    var linkHelp by rememberSaveable(id) { mutableStateOf(false) }
+    var appPicker by rememberSaveable(id) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val availableApps by androidx.compose.runtime.produceState(emptyList<InstalledMessageApp>(), appPicker) {
+        if (appPicker) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { installedMessageApps(context) }
+    }
     val current = asset?.let { assetBalance(it, snapshot, LocalDate.now()) } ?: java.math.BigInteger.ZERO
     val displayAmount = target?.toBigInteger() ?: current
     val windows = if (card) cardWindows(LocalDate.now(), closing, payment) else null
@@ -91,10 +102,13 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
                 panel = AssetPanel.ACCOUNT
             }
             AssetTextLine("메모", memo) { memo = it.take(1000) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { AssetTextLine("전화번호", phone) { phone = it.take(160) } }
+                TextButton(onClick = { linkHelp = true }) { Text("?") }
+            }
+            AssetTextLine("문자연결어", keyword, labelWidth = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) { keyword = it.take(300) }
+            EntryField("어플", appLabel(context, app)) { appPicker = true }
             if (card) {
-                AssetTextLine("전화번호", phone) { phone = it.take(40) }
-                AssetTextLine("문자연결어", keyword, labelWidth = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) { keyword = it.take(100) }
-                AssetTextLine("어플", app) { app = it.take(100) }
                 EntryField("정산일", "${closing}일") { openPad(AssetPanel.CLOSING) }
                 EntryField("결제일", "${payment}일") { openPad(AssetPanel.PAYMENT) }
                 Column(Modifier.fillMaxWidth().padding(EntryGutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -124,7 +138,9 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
                     ?: Asset(id, chosen.kind, name.trim(), 0, (snapshot.assets.maxOfOrNull { it.orderIndex } ?: -1) + 1, active)
                 model.saveAssetInfo(info, original.copy(memo = memo, includeInTotal = include, paymentAssetId = account,
                     phone = phone, smsKeyword = keyword, app = app, closingDay = if (card) closing else original.closingDay,
-                    paymentDay = if (card) payment else original.paymentDay), chosen, target, onBack)
+                    paymentDay = if (card) payment else original.paymentDay), chosen, target) {
+                    if (onCreated != null && asset == null) onCreated(info.id) else onBack()
+                }
             }, Modifier.fillMaxWidth().padding(EntryGutter), enabled = group != null && name.isNotBlank() && !model.busy,
                 emphasized = true)
         }
@@ -170,6 +186,11 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
             }
             null -> Unit
         }
+    }
+    if (linkHelp) MessageAssetHelp { linkHelp = false }
+    if (appPicker) MessageAppPicker(availableApps, { appPicker = false }, onClear = { app = ""; appPicker = false }) {
+        app = it.packageName
+        appPicker = false
     }
     if (groupPicker) MoneyNoteDialog("자산그룹", ::close, actions = {
         MoneyNoteButton("닫기", ::close, Modifier.fillMaxWidth())

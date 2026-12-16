@@ -17,21 +17,72 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - &jdk
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
           cache: gradle
-      - name: Set up Android SDK command-line tools and licenses
+      - &android-sdk
+        name: Set up Android SDK command-line tools and licenses
         uses: android-actions/setup-android@v4.0.4
         with:
           cmdline-tools-version: '12266719'
           accept-android-sdk-licenses: true
           packages: ''
-      - name: Install Android SDK components
+      - &compile-sdk
+        name: Install Android SDK components
         run: sdkmanager --install --channel=0 'platforms;android-37.0' 'build-tools;36.0.0'
-      - name: Compile app and run offline-data unit tests
-        run: bash ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Run unit tests and Android Lint
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: Preserve test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: build-and-test-reports
+          retention-days: 7
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+
+  release-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *jdk
+      - *android-sdk
+      - *compile-sdk
+      - name: Build optimized Release with an ephemeral test key
+        shell: bash
+        run: |
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/moneynote-signing.XXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export MONEYNOTE_KEYSTORE="$signing_dir/smoke.p12"
+          export MONEYNOTE_KEY_ALIAS=moneynote-ci-smoke
+          MONEYNOTE_STORE_PASSWORD=$(openssl rand -hex 24)
+          export MONEYNOTE_STORE_PASSWORD
+          export MONEYNOTE_KEY_PASSWORD="$MONEYNOTE_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$MONEYNOTE_KEYSTORE" \
+            -alias "$MONEYNOTE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 \
+            -dname 'CN=MONEYNOTE CI Smoke' -storepass:env MONEYNOTE_STORE_PASSWORD
+          bash ./gradlew --no-daemon --no-configuration-cache :app:assembleRelease
+          test -s app/build/outputs/mapping/release/mapping.txt
+          grep -Eq -- '^[[:space:]]*-keeppackagenames kotlin\.collections[[:space:]]*$' app/build/outputs/mapping/release/configuration.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --Werr app/build/outputs/apk/release/app-release.apk
+      - name: Install one emulator image
+        run: sdkmanager --install --channel=0 platform-tools emulator 'system-images;android-35;google_apis;x86_64'
+      - name: Verify Release launch and navigation
+        run: bash .github/scripts/release-smoke-test.sh app/build/outputs/apk/release/app-release.apk
+      - name: Preserve emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-smoke-logs
+          retention-days: 7
+          path: ${{ runner.temp }}/moneynote-smoke/

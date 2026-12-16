@@ -9,6 +9,12 @@ private val limit = BigInteger.valueOf(MAX_AMOUNT)
 
 internal fun formatMoney(value: Number): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(value)
 internal fun parseAmount(text: String): Long? = text.toLongOrNull()?.takeIf { it in 1..MAX_AMOUNT }
+internal fun validTradeAmount(amount: Long, expense: Boolean): Boolean =
+    amount in 1..MAX_AMOUNT || (expense && amount in -MAX_AMOUNT..-1L)
+
+internal fun parseTradeAmount(text: String, kind: TradeKind): Long? =
+    text.toLongOrNull()?.takeIf { validTradeAmount(it, kind == TradeKind.EXPENSE) }
+
 internal fun appendDigit(text: String, digit: String): String =
     (text + digit).trimStart('0').ifEmpty { "0" }.takeIf { it.length <= MAX_AMOUNT.toString().length } ?: text
 

@@ -40,6 +40,7 @@ internal data class CardExclusion(@PrimaryKey val tradeId: String)
 internal interface AssetDao {
     @Query("SELECT * FROM asset_groups ORDER BY position, id") fun groups(): Flow<List<AssetGroup>>
     @Query("SELECT * FROM asset_profiles") fun profiles(): Flow<List<AssetProfile>>
+    @Query("SELECT * FROM asset_profiles") suspend fun profileList(): List<AssetProfile>
     @Query("SELECT * FROM asset_adjustments ORDER BY day, minute, id") fun adjustments(): Flow<List<AssetAdjustment>>
     @Query("SELECT tradeId FROM card_exclusions") fun exclusions(): Flow<List<String>>
     @Query("SELECT * FROM asset_profiles WHERE assetId = :id") suspend fun profile(id: String): AssetProfile?

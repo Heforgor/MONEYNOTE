@@ -80,7 +80,7 @@ internal fun LedgerBackupScreen(model: LedgerModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     enabled = model.ready && !model.busy, shape = LedgerShape
                 ) { Text("백업하기") }
-                Text("거래, 자산, 분류, 태그, 메모, 예산 및 앱 DB에 저장된 첨부 사진을 하나의 SQLite 파일로 저장합니다. DB 외부의 사진 파일과 앱 설정은 제외됩니다.")
+                Text("거래, 자산, 분류, 태그, 메모, 예산, 자주 사용하는 내역 및 DB에 저장된 첨부 사진을 SQLite 파일로 저장합니다. 기기의 문자함, 외부 사진과 앱 설정은 백업에서 제외됩니다.")
                 OutlinedButton(
                     border = androidx.compose.foundation.BorderStroke(MoneyNoteDesign.ControlBorderWidth, MaterialTheme.colorScheme.outline),
                     onClick = { open.launch(arrayOf("*/*")) },

@@ -21,8 +21,15 @@ internal val ledgerBackupTables = listOf(
 )
 
 private val assetBackupTables = listOf("asset_groups", "asset_profiles", "asset_adjustments", "card_exclusions")
-private val currentBackupTables = ledgerBackupTables + assetBackupTables
-private fun backupTables(version: Int) = if (version >= 5) currentBackupTables else ledgerBackupTables
+private val version5Tables = ledgerBackupTables + assetBackupTables
+private const val PRIVATE_INBOX = "ledger_messages"
+private val currentBackupTables = version5Tables + listOf("favorite_trades", PRIVATE_INBOX)
+
+private fun backupTables(version: Int) = when {
+    version >= 6 -> currentBackupTables
+    version == 5 -> version5Tables
+    else -> ledgerBackupTables
+}
 
 internal data class BackupAudit(
     val counts: Map<String, Int>,
@@ -113,7 +120,7 @@ internal class LedgerBackupStore(private val context: Context, private val db: L
             db.withTransaction {
                 val live = db.openHelper.writableDatabase
                 snapshotInsideTransaction(live, recovery)
-                for (table in currentBackupTables.asReversed()) live.execSQL("DELETE FROM `$table`")
+                for (table in currentBackupTables.asReversed().filterNot { it == PRIVATE_INBOX }) live.execSQL("DELETE FROM `$table`")
                 val converted = plan.legacy
                 if (converted != null) {
                     converted.insertInto(live)
@@ -121,7 +128,7 @@ internal class LedgerBackupStore(private val context: Context, private val db: L
                     openBackupReadOnly(plan.file).use { source ->
                         val version = source.readRows("PRAGMA user_version").use { it.readInt() }
                         verifyNative(source, live, version)
-                        for (table in backupTables(version)) {
+                        for (table in backupTables(version).filterNot { it == PRIVATE_INBOX }) {
                             copyTable(source::readRows, table) { row -> live.insert(table, SQLiteDatabase.CONFLICT_ABORT, row) }
                         }
                     }
@@ -150,7 +157,7 @@ internal class LedgerBackupStore(private val context: Context, private val db: L
                             check(cursor.moveToFirst()) { "백업할 DB 스키마를 확인할 수 없습니다." }
                             target.execSQL(cursor.getString(0))
                         }
-                    copyTable(live::query, table) { row ->
+                    if (table != PRIVATE_INBOX) copyTable(live::query, table) { row ->
                         target.insertWithOnConflict(table, null, row, SQLiteDatabase.CONFLICT_ABORT)
                     }
                 }
@@ -213,6 +220,7 @@ private fun verifyNative(source: SQLiteDatabase, live: SupportSQLiteDatabase, ve
     val expectedIdentity = when (version) {
         3 -> LedgerDatabase.V3_IDENTITY
         4 -> LedgerDatabase.V4_IDENTITY
+        5 -> LedgerDatabase.V5_IDENTITY
         else -> identity(live::query)
     }
     require(identity(source::readRows) == expectedIdentity) { "MONEYNOTE 백업 스키마가 일치하지 않습니다." }
@@ -230,6 +238,16 @@ private fun verifyNative(source: SQLiteDatabase, live: SupportSQLiteDatabase, ve
             if (beforeTransferFees && table == "trades") it - "transferId" else it
         }
         require(info(source::readRows) == expected) { "MONEYNOTE 백업 테이블 구성이 다릅니다." }
+    }
+    if (version >= 6) {
+        source.readRows("SELECT kind, amount FROM favorite_trades").use { rows ->
+            while (rows.moveToNext()) {
+                val kind = TradeKind.entries.firstOrNull { it.name == rows.getString(0) }
+                require(kind != null && parseTradeAmount(rows.getString(1), kind) != null) {
+                    "자주 사용하는 내역의 금액 또는 거래 유형이 유효하지 않습니다."
+                }
+            }
+        }
     }
     require(noForeignKeyErrors(source::readRows)) { "백업의 데이터 연결 관계가 유효하지 않습니다." }
 }
@@ -284,7 +302,7 @@ internal fun backupAudit(query: (String) -> Cursor): BackupAudit {
     query("SELECT kind, day, minute, amount, assetId, destinationId, categoryId, revision FROM trades").use { rows ->
         while (rows.moveToNext()) {
             val amount = rows.getLong(3)
-            require(rows.getType(3) == Cursor.FIELD_TYPE_INTEGER && amount in 1..MAX_AMOUNT &&
+            require(rows.getType(3) == Cursor.FIELD_TYPE_INTEGER && validTradeAmount(amount, rows.getString(0) == TradeKind.EXPENSE.name) &&
                 rows.getLong(1) in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay() &&
                 rows.getLong(2) in 0L..1439L && rows.getLong(7) > 0) { "유효하지 않은 거래 금액·날짜 또는 시간입니다." }
             val value = amount.toBigInteger()

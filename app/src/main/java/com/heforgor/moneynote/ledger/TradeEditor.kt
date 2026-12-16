@@ -58,13 +58,22 @@ private val SaveShape = RoundedCornerShape(9.dp)
 private val InlineDate = DateTimeFormatter.ofPattern("yy. M. d. (E)", Locale.KOREAN)
 
 private enum class Panel { AMOUNT, CATEGORY, ASSET, DESTINATION, FEE, NONE }
-private enum class EditorPage { FORM, CATEGORIES, ASSETS, TAGS }
+private enum class EditorPage { FORM, CATEGORIES, ASSETS, TAGS, NEW_MESSAGE_ASSET }
 
 @Composable
 internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalDate) -> Unit) {
     val fromQuick = model.quickEditingId == draft.id
     val savedEntry = draft.revision != null
+    val inbound = model.messageReview
+    val inboxReview = inbound != null && inbound.channel != "clipboard"
+    val institution = remember(inbound) { inbound?.let(model::parsedMessage)?.institution }
+    val hint = if (inbound != null && institution != null) MessageAssetHint(institution,
+        inbound.sender.takeIf { inbound.channel == "sms" }.orEmpty(), institution,
+        inbound.sender.takeIf { inbound.channel == "app" }.orEmpty()) else null
+    var offerAsset by rememberSaveable(draft.id) { mutableStateOf(hint != null && draft.assetId == null) }
+    var createdTransferAsset by rememberSaveable(draft.id) { mutableStateOf<String?>(null) }
     var showFavorites by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var refundAmount by rememberSaveable(draft.id) { mutableStateOf(draft.amount.startsWith('-')) }
     var useFee by rememberSaveable(draft.id) { mutableStateOf(draft.feeAmount.isNotEmpty()) }
     var panel by rememberSaveable(draft.id) {
         mutableStateOf(
@@ -140,7 +149,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
             id != null && assets.any { it.id == id && (model.snapshot.assetSettings.visible(it) || id == originalId) }
 
         when {
-            parseAmount(draft.amount) == null -> {
+            parseTradeAmount(draft.amount, draft.kind) == null -> {
                 model.showError("1원 이상의 유효한 금액을 입력하세요.")
                 show(Panel.AMOUNT)
             }
@@ -202,6 +211,10 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
             model.change { it.copy(tagIds = chosen) }
             page = EditorPage.FORM
         }
+        EditorPage.NEW_MESSAGE_ASSET -> AssetInfoEditor(model, null, hint, onCreated = { id ->
+            if (transfer) createdTransferAsset = id else model.attachCreatedMessageAsset(id)
+            page = EditorPage.FORM
+        }) { page = EditorPage.FORM }
         EditorPage.FORM -> Column(Modifier.fillMaxSize()) {
             EditorBar(draft.kind.label, onBack = {
                 if (model.busy || model.importingPhoto) return@EditorBar
@@ -209,32 +222,22 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                 else if (model.dirty) discard = true
                 else model.clear()
             }, titleStyle = EntryText.Title) {
-                if (!savedEntry) EditorIcon("자주사용 목록", Glyph.Star, !model.busy && !model.importingPhoto && !model.dirty && !fromQuick) {
+                if (!savedEntry && inbound == null) EditorIcon("자주사용 목록", Glyph.Star, !model.busy && !model.importingPhoto && !model.dirty && !fromQuick) {
                     show(Panel.NONE)
                     showFavorites = true
                 }
-                if (!savedEntry) EditorIcon("음성 입력 · 준비 중", Glyph.Mic, enabled = false) {}
+                if (!savedEntry && inbound == null) EditorIcon("음성 입력 · 준비 중", Glyph.Mic, enabled = false) {}
             }
-            if (showFavorites) {
-                val favorites = model.snapshot.trades.filter { it.id in model.favoriteIds }
-                AlertDialog(
-                    onDismissRequest = { showFavorites = false },
-                    title = { Text("자주사용") },
-                    text = {
-                        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                            if (favorites.isEmpty()) Text("등록된 자주사용 거래가 없습니다.")
-                            favorites.forEach { favorite ->
-                                TextButton(onClick = {
-                                    showFavorites = false
-                                    model.copyTrade(favorite.id)
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${favorite.title.ifBlank { favorite.kind.label }} · ${formatMoney(favorite.amount)}원")
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showFavorites = false }) { Text("닫기") } }
-                )
+            if (showFavorites) MoneyNoteDialog("자주사용", { showFavorites = false }, actions = {
+                MoneyNoteButton("닫기", { showFavorites = false }, Modifier.fillMaxWidth())
+            }) {
+                if (model.favorites.isEmpty()) Text("등록된 자주사용 내역이 없습니다.")
+                model.favorites.forEach { favorite ->
+                    ToolRow(favorite.title.ifBlank { favorite.kind.label }, "${formatMoney(favorite.amount.toLongOrNull() ?: 0L)}원") {
+                        showFavorites = false
+                        model.openFavorite(favorite)
+                    }
+                }
             }
             LedgerError(model)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -247,7 +250,9 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                         TradeKindSelector(draft.kind, !model.busy && !model.importingPhoto, savedEntry) { kind ->
                             if (kind != draft.kind) {
                                 useFee = false
-                                model.change { it.copy(kind = kind, categoryId = null, destinationId = null, feeAmount = "") }
+                                if (kind != TradeKind.EXPENSE) refundAmount = false
+                                model.change { it.copy(kind = kind, categoryId = null, destinationId = null, feeAmount = "",
+                                    amount = if (kind == TradeKind.EXPENSE) it.amount else it.amount.removePrefix("-")) }
                             }
                             if (panel != Panel.NONE) show(Panel.AMOUNT)
                         }
@@ -397,6 +402,15 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                 EntryUnderline(accent.takeIf { memoFocused })
                             }
                         }
+                        if (inbound != null) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 8.dp)) {
+                                Text("원본 문자 및 알림", style = EntryText.Label, color = colors.onSurfaceVariant)
+                                Text(inbound.body, style = EntryText.Auxiliary)
+                                if (model.parsedMessage(inbound)?.occurredAt == null) {
+                                    Text("거래 시간을 확인해 주세요. 수신 또는 붙여넣기 시간이 표시됩니다.", style = EntryText.Auxiliary)
+                                }
+                            }
+                        }
                         if (savedEntry && !model.dirty) Row(
                             Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -408,20 +422,22 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                     copyToday = true
                                     copyDialog = true
                                 },
-                                Triple(Glyph.Star, if (draft.id in model.favoriteIds) "등록 해제" else "자주사용", model::toggleFavorite)
+                                Triple(Glyph.Star, "자주사용", model::toggleFavorite)
                             )
                             actions.forEach { (icon, label, action) ->
+                                val starred = icon == Glyph.Star && draft.id in model.favoriteIds
                                 OutlinedButton(
                                     onClick = action, enabled = enabled,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = MaterialTheme.shapes.small,
-                                    border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline),
+                                    border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, if (starred) colors.primary else colors.outline),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = colors.surface, contentColor = colors.onSurface
+                                        containerColor = colors.surface, contentColor = if (starred) colors.primary else colors.onSurface
                                     ),
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                                 ) {
-                                    LineIcon(icon, LocalContentColor.current, 16)
+                                    if (starred) Text("★", color = colors.primary, style = EntryText.Label)
+                                    else LineIcon(icon, LocalContentColor.current, 16)
                                     Spacer(Modifier.width(4.dp))
                                     Text(label, style = EntryText.Button, textAlign = TextAlign.Center)
                                 }
@@ -446,6 +462,10 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                     shape = SaveShape, border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline)
                                 ) { LineIcon(Glyph.Delete, colors.onSurfaceVariant) }
                             }
+                            if (inboxReview) {
+                                MoneyNoteButton("삭제", { model.advanceMessage(delete = true) }, Modifier.weight(1f), enabled)
+                                MoneyNoteButton("건너뛰기", { model.advanceMessage(delete = false) }, Modifier.weight(1f), enabled)
+                            }
                             Button(
                                 onClick = { save(false) }, enabled = enabled,
                                 modifier = Modifier.weight(if (fromQuick) 2f else 3f)
@@ -455,10 +475,10 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                     containerColor = if (transfer) MoneyNotePalette.Transfer else accent, contentColor = Color.White
                                 )
                             ) {
-                                Text(if (fromQuick) "저장(1/1)" else "저장하기",
+                                Text(if (inboxReview) "저장(${model.reviewProgress})" else if (fromQuick) "저장(1/1)" else "저장하기",
                                     style = EntryText.Button, textAlign = TextAlign.Center)
                             }
-                            if (!fromQuick && !savedEntry) OutlinedButton(
+                            if (!fromQuick && !savedEntry && inbound == null) OutlinedButton(
                                 onClick = { save(true) }, enabled = enabled,
                                 modifier = Modifier.weight(1f).heightIn(min = 46.dp).fillMaxHeight(),
                                 shape = SaveShape, border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline),
@@ -481,9 +501,27 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                         ) {
                             Crossfade(panel, animationSpec = tween(140), label = "입력 패널") { activePanel ->
                                 when (activePanel) {
-                                    Panel.AMOUNT -> AmountPad(draft.amount, { change ->
-                                        model.change { it.copy(amount = change(it.amount)) }
-                                    }) { show(if (transfer) Panel.ASSET else Panel.CATEGORY) }
+                                    Panel.AMOUNT -> Column {
+                                        if (draft.kind == TradeKind.EXPENSE && model.original?.amount?.startsWith('-') == true) {
+                                            Row(Modifier.padding(horizontal = EntryGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                for ((label, negative) in listOf("지출" to false, "취소" to true)) {
+                                                    FilterChip(refundAmount == negative, onClick = {
+                                                        refundAmount = negative
+                                                        model.change {
+                                                            val amount = it.amount.removePrefix("-")
+                                                            it.copy(amount = if (negative && parseAmount(amount) != null) "-$amount" else amount)
+                                                        }
+                                                    }, label = { Text(label) })
+                                                }
+                                            }
+                                        }
+                                        AmountPad(draft.amount.removePrefix("-"), { change ->
+                                            model.change {
+                                                val amount = change(it.amount.removePrefix("-"))
+                                                it.copy(amount = if (refundAmount && parseAmount(amount) != null) "-$amount" else amount)
+                                            }
+                                        }) { show(if (transfer) Panel.ASSET else Panel.CATEGORY) }
+                                    }
                                     Panel.FEE -> AmountPad(draft.feeAmount, { change ->
                                         model.change { it.copy(feeAmount = change(it.feeAmount)) }
                                     }) { show(Panel.NONE) }
@@ -529,6 +567,28 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
 
                 }
             }
+        }
+    }
+    if (model.favoriteAdded) MoneyNoteDialog("자주 사용하는 내역에 등록되었습니다.", { model.favoriteAdded = false }, actions = {
+        MoneyNoteButton("확인", { model.favoriteAdded = false }, Modifier.fillMaxWidth(), emphasized = true)
+    }) {}
+    if (offerAsset && hint != null && inbound != null) MoneyNoteDialog("자산 추가", { offerAsset = false }, actions = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoneyNoteButton("닫기", { offerAsset = false }, Modifier.weight(1f))
+            MoneyNoteButton("자산추가", { offerAsset = false; page = EditorPage.NEW_MESSAGE_ASSET }, Modifier.weight(1f), emphasized = true)
+        }
+    }) {
+        Text("${hint.name}을 확인했습니다. 자산을 추가 등록하시겠습니까?")
+        Text("이미 추가되어 있다면 닫기를 눌러 자산을 선택하세요.")
+        Text(inbound.body, style = EntryText.Auxiliary)
+    }
+    createdTransferAsset?.let { id ->
+        MoneyNoteDialog("이체 자산 연결", { createdTransferAsset = null }, actions = {
+            MoneyNoteButton("닫기", { createdTransferAsset = null }, Modifier.fillMaxWidth())
+        }) {
+            Text("추가한 자산을 연결할 항목을 선택하세요.")
+            ToolRow("출금 자산") { model.attachCreatedMessageAsset(id); createdTransferAsset = null }
+            ToolRow("입금 자산") { model.attachCreatedMessageAsset(id, destination = true); createdTransferAsset = null }
         }
     }
     if (dateDialog) TradeDateDialog(draft.day, { dateDialog = false }) { day ->

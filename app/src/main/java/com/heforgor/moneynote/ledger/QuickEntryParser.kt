@@ -46,7 +46,7 @@ internal fun recognizeQuickExpense(
 internal fun Category.selectable(parent: Category?): Boolean =
     active && (parentId == null || parent?.active == true)
 
-private fun expenseCategory(title: String, snapshot: LedgerSnapshot): String? {
+internal fun expenseCategory(title: String, snapshot: LedgerSnapshot): String? {
     val categories = snapshot.categories.associateBy { it.id }
     val available = snapshot.categories.filter {
         it.kind == TradeKind.EXPENSE && it.selectable(categories[it.parentId]) &&

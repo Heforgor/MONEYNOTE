@@ -86,7 +86,7 @@ internal fun AssetWorkspace(model: LedgerModel, initial: String = AssetHome, onE
             onEdit = { editingFrom = "detail"; page = "edit" },
             onPerformance = { performanceFrom = "detail"; page = "performance" }
         ) else EmptyState(Modifier.fillMaxWidth(), Glyph.Coins)
-        "edit" -> AssetInfoEditor(model, asset, ::close)
+        "edit" -> AssetInfoEditor(model, asset, onBack = ::close)
         "performance" -> CardPerformanceSettings(model, ::close)
         "groups", "deletedGroups" -> AssetGroupManager(model, page == "deletedGroups", ::close)
         else -> AssetListManager(model, page, ::close) { item ->

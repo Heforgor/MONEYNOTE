@@ -34,10 +34,10 @@ private val detailMonth = DateTimeFormatter.ofPattern("yyyy.MM", Locale.KOREAN)
 @Composable
 internal fun CalendarDayPanel(
     day: LocalDate, model: LedgerModel, active: Boolean, showMemos: Boolean, onToggleMemos: () -> Unit,
-    onDay: (LocalDate) -> Unit, onClose: () -> Unit, onAddMemo: (LocalDate) -> Unit
+    onDay: (LocalDate) -> Unit, onClose: () -> Unit, onAddMemo: (LocalDate) -> Unit,
+    snapshot: LedgerSnapshot = model.snapshot
 ) {
     val colors = MaterialTheme.colorScheme
-    val snapshot = model.snapshot
     val enabled = active && model.ready && !model.busy
     BackHandler(active) { if (!model.busy) onClose() }
     Surface(Modifier.fillMaxSize(), shape = MaterialTheme.shapes.large, color = colors.surface) {
