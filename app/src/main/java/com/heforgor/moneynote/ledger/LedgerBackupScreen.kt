@@ -240,7 +240,7 @@ private fun RestoreOmissionsDetails(omitted: Map<String, Int>) {
             Text("제외된 항목 · ${omitted.size}종", Modifier.weight(1f), style = type.titleMedium)
             if (omitted.isNotEmpty()) {
                 Box(Modifier.rotate(rotation)) {
-                    LineIcon(Glyph.Down, colors.onSurface, MoneyNoteDesign.SmallIconSize)
+                    LineIcon(Glyph.Down, colors.onSurface, MoneyNoteDesign.SMALL_ICON_SIZE)
                 }
             }
         }

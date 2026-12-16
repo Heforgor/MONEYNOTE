@@ -67,15 +67,17 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
     var showFavorites by rememberSaveable(draft.id) { mutableStateOf(false) }
     var useFee by rememberSaveable(draft.id) { mutableStateOf(draft.feeAmount.isNotEmpty()) }
     var panel by rememberSaveable(draft.id) {
-        mutableStateOf(when {
-            fromQuick -> when {
-                model.quickRequiredField != null -> model.quickRequiredField?.toPanel() ?: Panel.NONE
-                model.snapshot.assets.none { model.snapshot.assetSettings.visible(it) && it.id == draft.assetId } -> Panel.ASSET
+        mutableStateOf(
+            when {
+                fromQuick -> when {
+                    model.quickRequiredField != null -> model.quickRequiredField?.toPanel() ?: Panel.NONE
+                    model.snapshot.assets.none { model.snapshot.assetSettings.visible(it) && it.id == draft.assetId } -> Panel.ASSET
+                    else -> Panel.NONE
+                }
+                draft.revision == null && !model.copiedDraft -> Panel.AMOUNT
                 else -> Panel.NONE
-            }
-            draft.revision == null && !model.copiedDraft -> Panel.AMOUNT
-            else -> Panel.NONE
-        })
+            },
+        )
     }
     var page by rememberSaveable(draft.id) { mutableStateOf(EditorPage.FORM) }
     var dateDialog by rememberSaveable(draft.id) { mutableStateOf(false) }
@@ -401,8 +403,11 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                         ) {
                             val enabled = !model.busy && !model.importingPhoto
                             val actions = listOf(
-                                Triple(Glyph.Delete, "삭제", { delete = true }),
-                                Triple(Glyph.Copy, "복사", { copyToday = true; copyDialog = true }),
+                                Triple(Glyph.Delete, "삭제") { delete = true },
+                                Triple(Glyph.Copy, "복사") {
+                                    copyToday = true
+                                    copyDialog = true
+                                },
                                 Triple(Glyph.Star, if (draft.id in model.favoriteIds) "등록 해제" else "자주사용", model::toggleFavorite)
                             )
                             actions.forEach { (icon, label, action) ->

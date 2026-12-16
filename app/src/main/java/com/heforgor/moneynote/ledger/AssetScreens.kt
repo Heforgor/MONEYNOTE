@@ -172,7 +172,7 @@ private fun AssetOverviewRow(
     val pressed by touch.collectIsPressedAsState()
     val fill by animateColorAsState(
         if (heading || pressed) colors.surfaceVariant else colors.surface,
-        tween(MoneyNoteDesign.SelectionDurationMillis), label = "자산 행 배경"
+        tween(MoneyNoteDesign.SELECTION_DURATION_MILLIS), label = "자산 행 배경"
     )
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .background(fill)

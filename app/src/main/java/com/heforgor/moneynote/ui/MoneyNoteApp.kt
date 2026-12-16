@@ -147,15 +147,15 @@ internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
                     Box(
                         Modifier.matchParentSize()
                             .animateEnterExit(enter = fadeIn(tween(180)), exit = fadeOut(tween(160)))
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = MoneyNoteDesign.DetailScrimAlpha))
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = MoneyNoteDesign.DETAIL_SCRIM_ALPHA))
                             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                     )
                     Box(
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing).fillMaxWidth()
                             .fillMaxHeight(0.91f).padding(horizontal = 6.dp, vertical = 6.dp)
                             .animateEnterExit(
-                                enter = slideInVertically(tween(MoneyNoteDesign.PanelEnterMillis)) { it / 2 },
-                                exit = slideOutVertically(tween(MoneyNoteDesign.PanelExitMillis)) { it / 2 }
+                                enter = slideInVertically(tween(MoneyNoteDesign.PANEL_ENTER_MILLIS)) { it / 2 },
+                                exit = slideOutVertically(tween(MoneyNoteDesign.PANEL_EXIT_MILLIS)) { it / 2 }
                             )
                     ) {
                         CalendarDayPanel(
@@ -177,15 +177,15 @@ internal fun MoneyNoteApp(versionName: String, ledger: LedgerModel? = null) {
                 Box(Modifier.fillMaxSize()) {
                     Box(
                         Modifier.matchParentSize()
-                            .animateEnterExit(enter = fadeIn(tween(MoneyNoteDesign.PanelEnterMillis)),
-                                exit = fadeOut(tween(MoneyNoteDesign.PanelExitMillis)))
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = MoneyNoteDesign.SlidePanelScrimAlpha))
+                            .animateEnterExit(enter = fadeIn(tween(MoneyNoteDesign.PANEL_ENTER_MILLIS)),
+                                exit = fadeOut(tween(MoneyNoteDesign.PANEL_EXIT_MILLIS)))
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = MoneyNoteDesign.SLIDE_PANEL_SCRIM_ALPHA))
                             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                     )
                     Box(
                         Modifier.fillMaxSize().animateEnterExit(
-                            enter = slideInVertically(tween(MoneyNoteDesign.PanelEnterMillis)) { it },
-                            exit = slideOutVertically(tween(MoneyNoteDesign.PanelExitMillis)) { it }
+                            enter = slideInVertically(tween(MoneyNoteDesign.PANEL_ENTER_MILLIS)) { it },
+                            exit = slideOutVertically(tween(MoneyNoteDesign.PANEL_EXIT_MILLIS)) { it }
                         )
                     ) {
                         QuickEntryScreen(ledger, showQuick, onSaved)

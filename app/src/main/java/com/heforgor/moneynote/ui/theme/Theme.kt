@@ -17,7 +17,7 @@ internal object MoneyNotePalette {
     val Chart = listOf(
         Red, Color(0xFFFA9859), Color(0xFFF8D44D), Color(0xFFF7EB32),
         Color(0xFFB8E951), Color(0xFF78D96D), Color(0xFF61DFCC), Sky,
-        Color(0xFFA587D9), Color(0xFFE374CD), Color(0xFFD861A0)
+        Color(0xFFA587D9), Color(0xFFE374CD), Color(0xFFD861A0),
     )
 }
 
@@ -38,7 +38,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF303137),
     onSurfaceVariant = Color(0xFF9698A3),
     outline = Color(0xFF777984),
-    outlineVariant = Color(0xFF303137)
+    outlineVariant = Color(0xFF303137),
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -56,7 +56,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = Color(0xFFF7F7F9),
     onSurfaceVariant = Color(0xFF858892),
     outline = Color(0xFF92939D),
-    outlineVariant = Color(0xFFECECF0)
+    outlineVariant = Color(0xFFECECF0),
 )
 
 internal object MoneyNoteDesign {
@@ -67,13 +67,13 @@ internal object MoneyNoteDesign {
     val ControlShape = RoundedCornerShape(10.dp)
     val ControlBorderWidth = 1.5.dp
     val DividerWidth = 1.dp
-    const val SmallIconSize = 20
-    const val SelectionDurationMillis = 140
-    const val PanelEnterMillis = 190
-    const val PanelExitMillis = 170
-    const val DetailScrimAlpha = 0.38f
-    const val SlidePanelScrimAlpha = 0.42f
-    const val DisabledContentAlpha = 0.38f
+    const val SMALL_ICON_SIZE = 20
+    const val SELECTION_DURATION_MILLIS = 140
+    const val PANEL_ENTER_MILLIS = 190
+    const val PANEL_EXIT_MILLIS = 170
+    const val DETAIL_SCRIM_ALPHA = 0.38f
+    const val SLIDE_PANEL_SCRIM_ALPHA = 0.42f
+    const val DISABLED_CONTENT_ALPHA = 0.38f
 }
 
 @Composable
@@ -83,7 +83,7 @@ internal fun moneyNoteSwitchColors(): androidx.compose.material3.SwitchColors =
         uncheckedThumbColor = Color.White,
         checkedTrackColor = MoneyNotePalette.Red,
         uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
-        uncheckedBorderColor = MaterialTheme.colorScheme.outline
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
     )
 
 private val MoneyNoteShapes = Shapes(

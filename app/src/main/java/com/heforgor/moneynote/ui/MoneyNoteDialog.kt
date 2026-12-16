@@ -28,7 +28,7 @@ internal fun MoneyNoteDialog(
     title: String,
     onDismiss: () -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
@@ -65,7 +65,7 @@ internal fun MoneyNoteButton(
     val colors = MaterialTheme.colorScheme
     val sizedModifier = modifier.heightIn(min = MoneyNoteDesign.ControlMinHeight)
     val padding = PaddingValues(MoneyNoteDesign.ControlGap)
-    val disabledText = colors.onSurface.copy(alpha = MoneyNoteDesign.DisabledContentAlpha)
+    val disabledText = colors.onSurface.copy(alpha = MoneyNoteDesign.DISABLED_CONTENT_ALPHA)
     val text: @Composable () -> Unit = {
         Text(label, style = MoneyNoteText.Button, textAlign = TextAlign.Center)
     }

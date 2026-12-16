@@ -45,7 +45,7 @@ private val statisticsPalette = com.heforgor.moneynote.ui.theme.MoneyNotePalette
 internal fun statisticsColor(rank: Int): Color = statisticsPalette[rank % statisticsPalette.size]
 
 internal data class StatisticsSlice(val group: StatisticsGroup, val rank: Int, val start: Double, val sweep: Double) {
-    val mid: Double get() = start + sweep / 2
+    val mid: Double get() = start + (sweep / 2)
 }
 
 internal fun statisticsSlices(groups: List<StatisticsGroup>, total: BigInteger): List<StatisticsSlice> {
@@ -67,7 +67,7 @@ private fun direction(angle: Double): Offset {
 }
 
 private val pieLabelStyle = MoneyNoteText.Supporting.copy(
-    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal
+    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal,
 )
 
 internal data class PieLabel(val slice: StatisticsSlice, val top: Dp, val right: Boolean)
@@ -109,8 +109,11 @@ internal fun StatisticsPie(groups: List<StatisticsGroup>, total: BigInteger) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val displaced = slices.map { slice ->
         key(slice.group.key) {
-            val fraction by animateFloatAsState(if (slice.group.key == selected) 1f else 0f,
-                tween(MoneyNoteDesign.SelectionDurationMillis), label = "통계 조각 선택")
+            val fraction by animateFloatAsState(
+                targetValue = if (slice.group.key == selected) 1f else 0f,
+                animationSpec = tween(MoneyNoteDesign.SELECTION_DURATION_MILLIS),
+                label = "통계 조각 선택",
+            )
             fraction
         }
     }
@@ -130,30 +133,32 @@ internal fun StatisticsPie(groups: List<StatisticsGroup>, total: BigInteger) {
             remember(slices, chartHeight, radius, labelRow) { pieLabels(slices, chartHeight, radius, labelRow) }
         } else emptyList()
         Box(Modifier.fillMaxWidth().height(chartHeight)) {
-            Canvas(Modifier.matchParentSize().semantics {
-                contentDescription = "대분류 원형 그래프"
-                customActions = slices.map { slice ->
-                    CustomAccessibilityAction("${slice.group.name} ${assetWon(slice.group.amount)}") {
-                        selected = slice.group.key
-                        true
-                    }
-                }
-            }.pointerInput(slices, radius) {
-                detectTapGestures { position ->
-                    val origin = Offset(size.width / 2f, size.height / 2f)
-                    val ordered = slices.indices.sortedByDescending { slices[it].group.key == currentSelection }
-                    val hit = ordered.firstOrNull { index ->
-                        val slice = slices[index]
-                        val local = position - origin - direction(slice.mid) * (8.dp.toPx() * currentOffsets[index])
-                        if (local.getDistance() > radius.toPx()) false
-                        else {
-                            val degrees = (atan2(local.y, local.x) * 180.0 / PI + 450.0) % 360.0
-                            degrees >= slice.start && degrees < slice.start + slice.sweep
+            Canvas(
+                Modifier.matchParentSize().semantics {
+                    contentDescription = "대분류 원형 그래프"
+                    customActions = slices.map { slice ->
+                        CustomAccessibilityAction("${slice.group.name} ${assetWon(slice.group.amount)}") {
+                            selected = slice.group.key
+                            true
                         }
                     }
-                    selected = hit?.let { slices[it].group.key }
-                }
-            }) {
+                }.pointerInput(slices, radius) {
+                    detectTapGestures { position ->
+                        val origin = Offset(size.width / 2f, size.height / 2f)
+                        val ordered = slices.indices.sortedByDescending { slices[it].group.key == currentSelection }
+                        val hit = ordered.firstOrNull { index ->
+                            val slice = slices[index]
+                            val local = position - origin - direction(slice.mid) * (8.dp.toPx() * currentOffsets[index])
+                            if (local.getDistance() > radius.toPx()) false
+                            else {
+                                val degrees = (atan2(local.y, local.x) * 180.0 / PI + 450.0) % 360.0
+                                degrees >= slice.start && degrees < slice.start + slice.sweep
+                            }
+                        }
+                        selected = hit?.let { slices[it].group.key }
+                    }
+                },
+            ) {
                 val origin = center
                 val circle = radius.toPx()
                 val drawOrder = slices.indices.sortedBy { slices[it].group.key == selected }

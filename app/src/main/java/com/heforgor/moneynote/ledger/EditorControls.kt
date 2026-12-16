@@ -134,7 +134,7 @@ internal fun ChoiceGrid(
                 val selected = index == selectedIndex
                 val fill by animateColorAsState(
                     if (selected) colors.primaryContainer else colors.surface,
-                    tween(MoneyNoteDesign.SelectionDurationMillis), label = "선택 셀"
+                    tween(MoneyNoteDesign.SELECTION_DURATION_MILLIS), label = "선택 셀"
                 )
                 Row(
                     Modifier.fillMaxSize().background(fill)
