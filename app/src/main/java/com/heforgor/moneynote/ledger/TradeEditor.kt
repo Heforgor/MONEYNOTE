@@ -46,6 +46,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.heforgor.moneynote.ui.Glyph
 import com.heforgor.moneynote.ui.LineIcon
+import com.heforgor.moneynote.ui.MoneyNoteDialog
+import com.heforgor.moneynote.ui.MoneyNoteButton
+import com.heforgor.moneynote.ui.theme.MoneyNotePalette
+import com.heforgor.moneynote.ui.theme.moneyNoteSwitchColors
 import com.heforgor.moneynote.ui.theme.MoneyNoteDesign
 import java.time.LocalDate
 
@@ -56,16 +60,11 @@ private val InlineDate = DateTimeFormatter.ofPattern("yy. M. d. (E)", Locale.KOR
 private enum class Panel { AMOUNT, CATEGORY, ASSET, DESTINATION, FEE, NONE }
 private enum class EditorPage { FORM, CATEGORIES, ASSETS, TAGS }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalDate) -> Unit) {
     val fromQuick = model.quickEditingId == draft.id
-    val savedTransfer = !fromQuick && model.original?.let { it.revision != null && it.kind == TradeKind.TRANSFER } == true
-    var showTransferDetail by rememberSaveable(draft.id) { mutableStateOf(savedTransfer) }
-    if (showTransferDetail) {
-        TransferDetail(model, draft) { showTransferDetail = false }
-        return
-    }
+    val savedEntry = draft.revision != null
+    var showFavorites by rememberSaveable(draft.id) { mutableStateOf(false) }
     var useFee by rememberSaveable(draft.id) { mutableStateOf(draft.feeAmount.isNotEmpty()) }
     var panel by rememberSaveable(draft.id) {
         mutableStateOf(when {
@@ -74,7 +73,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                 model.snapshot.assets.none { model.snapshot.assetSettings.visible(it) && it.id == draft.assetId } -> Panel.ASSET
                 else -> Panel.NONE
             }
-            draft.revision == null -> Panel.AMOUNT
+            draft.revision == null && !model.copiedDraft -> Panel.AMOUNT
             else -> Panel.NONE
         })
     }
@@ -83,6 +82,8 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
     var timeDialog by rememberSaveable(draft.id) { mutableStateOf(false) }
     var discard by rememberSaveable(draft.id) { mutableStateOf(false) }
     var delete by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var copyDialog by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var copyToday by rememberSaveable(draft.id) { mutableStateOf(true) }
     var focusTitle by rememberSaveable(draft.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
@@ -127,13 +128,12 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
             panel != Panel.NONE -> show(Panel.NONE)
             fromQuick -> backToQuick()
             model.dirty -> discard = true
-            savedTransfer -> showTransferDetail = true
             else -> model.clear()
         }
     }
 
     fun save(keepEntering: Boolean) {
-        val original = model.original
+        val original = model.original?.takeIf { it.revision != null }
         fun available(id: String?, originalId: String?): Boolean =
             id != null && assets.any { it.id == id && (model.snapshot.assetSettings.visible(it) || id == originalId) }
 
@@ -165,7 +165,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
             else -> {
                 focus.clearFocus()
                 keyboard?.hide()
-                model.save(keepEntering) { onSaved(it.day) }
+                model.save(keepEntering) { if (!savedEntry) onSaved(it.day) }
             }
         }
     }
@@ -205,14 +205,34 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                 if (model.busy || model.importingPhoto) return@EditorBar
                 if (fromQuick) backToQuick()
                 else if (model.dirty) discard = true
-                else if (savedTransfer) showTransferDetail = true
                 else model.clear()
             }, titleStyle = EntryText.Title) {
-                EditorIcon("즐겨찾기 · 준비 중", Glyph.Star, enabled = false) {}
-                EditorIcon("음성 입력 · 준비 중", Glyph.Mic, enabled = false) {}
-                if (draft.revision != null) EditorIcon("거래 삭제", Glyph.Delete, !model.busy && !model.importingPhoto) {
-                    delete = true
+                if (!savedEntry) EditorIcon("자주사용 목록", Glyph.Star, !model.busy && !model.importingPhoto && !model.dirty && !fromQuick) {
+                    show(Panel.NONE)
+                    showFavorites = true
                 }
+                if (!savedEntry) EditorIcon("음성 입력 · 준비 중", Glyph.Mic, enabled = false) {}
+            }
+            if (showFavorites) {
+                val favorites = model.snapshot.trades.filter { it.id in model.favoriteIds }
+                AlertDialog(
+                    onDismissRequest = { showFavorites = false },
+                    title = { Text("자주사용") },
+                    text = {
+                        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            if (favorites.isEmpty()) Text("등록된 자주사용 거래가 없습니다.")
+                            favorites.forEach { favorite ->
+                                TextButton(onClick = {
+                                    showFavorites = false
+                                    model.copyTrade(favorite.id)
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("${favorite.title.ifBlank { favorite.kind.label }} · ${formatMoney(favorite.amount)}원")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showFavorites = false }) { Text("닫기") } }
+                )
             }
             LedgerError(model)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -222,7 +242,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                         Modifier.weight(1f).fillMaxWidth().background(colors.surface)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        TradeKindSelector(draft.kind, !model.busy && !model.importingPhoto) { kind ->
+                        TradeKindSelector(draft.kind, !model.busy && !model.importingPhoto, savedEntry) { kind ->
                             if (kind != draft.kind) {
                                 useFee = false
                                 model.change { it.copy(kind = kind, categoryId = null, destinationId = null, feeAmount = "") }
@@ -243,7 +263,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                             dateDialog = true
                                         }.padding(vertical = 3.dp)
                                         .semantics { contentDescription = "날짜 ${draft.day.displayDate()}" },
-                                    style = EntryText.Value, color = colors.onSurface
+                                    style = if (savedEntry) EntryText.Label else EntryText.Value, color = colors.onSurface
                                 )
                                 Text(
                                     draft.time.displayTime(),
@@ -253,11 +273,11 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                             timeDialog = true
                                         }.padding(vertical = 3.dp)
                                         .semantics { contentDescription = "시간 ${draft.time.displayTime()}" },
-                                    style = EntryText.Value, color = colors.onSurface
+                                    style = if (savedEntry) EntryText.Label else EntryText.Value, color = colors.onSurface
                                 )
                             }
                             Spacer(Modifier.width(4.dp))
-                            Column(
+                            if (!savedEntry) Column(
                                 Modifier.semantics { disabled(); contentDescription = "반복/할부 · 준비 중" },
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -269,32 +289,36 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                         EntryField(
                             "금액", "${formatMoney(draft.amount.toLongOrNull() ?: 0L)}원",
                             Modifier.bringIntoViewRequester(requests.getValue(Panel.AMOUNT)),
-                            !model.busy, accent.takeIf { panel == Panel.AMOUNT }
+                            !model.busy, accent.takeIf { panel == Panel.AMOUNT },
+                            valueStyle = if (savedEntry) EntryText.Label else EntryText.Value
                         ) { show(Panel.AMOUNT) }
                         if (!transfer) EntryField(
                             "분류", if (missingCategory) "미분류" else category?.let { categoryDisplayName(it, categories) }.orEmpty(),
                             Modifier.bringIntoViewRequester(requests.getValue(Panel.CATEGORY)),
                             !model.busy, accent.takeIf { panel == Panel.CATEGORY },
-                            valueColor = missingColor.takeIf { missingCategory }
+                            valueColor = missingColor.takeIf { missingCategory },
+                            valueStyle = if (savedEntry) EntryText.Label else EntryText.Value
                         ) { show(Panel.CATEGORY) }
                         EntryField(
                             if (transfer) "출금 자산" else "자산",
                             if (missingSource) "미분류" else source?.name.orEmpty(),
                             Modifier.bringIntoViewRequester(requests.getValue(Panel.ASSET)),
                             !model.busy, accent.takeIf { panel == Panel.ASSET },
-                            valueColor = missingColor.takeIf { missingSource }
+                            valueColor = missingColor.takeIf { missingSource },
+                            valueStyle = if (savedEntry) EntryText.Label else EntryText.Value
                         ) { show(Panel.ASSET) }
                         if (transfer) EntryField(
                             "입금 자산", if (missingDestination) "미분류" else destination?.name.orEmpty(),
                             Modifier.bringIntoViewRequester(requests.getValue(Panel.DESTINATION)),
                             !model.busy, accent.takeIf { panel == Panel.DESTINATION },
-                            valueColor = missingColor.takeIf { missingDestination }
+                            valueColor = missingColor.takeIf { missingDestination },
+                            valueStyle = if (savedEntry) EntryText.Label else EntryText.Value
                         ) { show(Panel.DESTINATION) }
 
                         if (transfer) {
                             EntryLine("수수료") {
                                 Text("이체 수수료 사용", Modifier.weight(1f), style = EntryText.Label)
-                                Switch(checked = useFee, enabled = !model.busy, onCheckedChange = { checked ->
+                                Switch(checked = useFee, enabled = !model.busy, colors = moneyNoteSwitchColors(), onCheckedChange = { checked ->
                                     useFee = checked
                                     if (checked) show(Panel.FEE) else {
                                         if (panel == Panel.FEE) show(Panel.NONE)
@@ -319,13 +343,14 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                 modifier = Modifier.weight(1f).focusRequester(titleFocus)
                                     .onFocusChanged { titleFocused = it.isFocused; if (it.isFocused) panel = Panel.NONE },
                                 singleLine = true,
+                                style = if (savedEntry) EntryText.Label else EntryText.Value,
                                 keyboardActions = KeyboardActions(onDone = {
                                     focus.clearFocus()
                                     keyboard?.hide()
                                 })
                             )
                         }
-                        Spacer(Modifier.fillMaxWidth().height(4.dp).background(colors.background))
+                        Spacer(Modifier.fillMaxWidth().height(if (savedEntry) 8.dp else 4.dp).background(colors.surfaceVariant))
                         FlowRow(
                             Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -370,9 +395,35 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                 EntryUnderline(accent.takeIf { memoFocused })
                             }
                         }
-                        Row(
+                        if (savedEntry && !model.dirty) Row(
+                            Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val enabled = !model.busy && !model.importingPhoto
+                            val actions = listOf(
+                                Triple(Glyph.Delete, "삭제", { delete = true }),
+                                Triple(Glyph.Copy, "복사", { copyToday = true; copyDialog = true }),
+                                Triple(Glyph.Star, if (draft.id in model.favoriteIds) "등록 해제" else "자주사용", model::toggleFavorite)
+                            )
+                            actions.forEach { (icon, label, action) ->
+                                OutlinedButton(
+                                    onClick = action, enabled = enabled,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = colors.surface, contentColor = colors.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                ) {
+                                    LineIcon(icon, LocalContentColor.current, 16)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(label, style = EntryText.Button, textAlign = TextAlign.Center)
+                                }
+                            }
+                        } else Row(
                             Modifier.fillMaxWidth()
-                                .padding(start = EntryGutter, end = EntryGutter, top = 28.dp, bottom = 8.dp)
+                                .padding(start = EntryGutter, end = EntryGutter, top = 16.dp, bottom = 8.dp)
                                 .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -387,7 +438,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                     enabled = enabled,
                                     modifier = Modifier.weight(1f).heightIn(min = 46.dp).fillMaxHeight()
                                         .semantics { contentDescription = "임시 항목 삭제" },
-                                    shape = SaveShape, border = BorderStroke(1.dp, colors.outlineVariant)
+                                    shape = SaveShape, border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline)
                                 ) { LineIcon(Glyph.Delete, colors.onSurfaceVariant) }
                             }
                             Button(
@@ -396,16 +447,16 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                                     .heightIn(min = 46.dp).fillMaxHeight(),
                                 shape = SaveShape,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (transfer) colors.primary else accent, contentColor = Color.White
+                                    containerColor = if (transfer) MoneyNotePalette.Transfer else accent, contentColor = Color.White
                                 )
                             ) {
                                 Text(if (fromQuick) "저장(1/1)" else "저장하기",
                                     style = EntryText.Button, textAlign = TextAlign.Center)
                             }
-                            if (!fromQuick) OutlinedButton(
+                            if (!fromQuick && !savedEntry) OutlinedButton(
                                 onClick = { save(true) }, enabled = enabled,
                                 modifier = Modifier.weight(1f).heightIn(min = 46.dp).fillMaxHeight(),
-                                shape = SaveShape, border = BorderStroke(1.dp, colors.outlineVariant),
+                                shape = SaveShape, border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                             ) { Text("계속", style = EntryText.Button, textAlign = TextAlign.Center) }
@@ -486,10 +537,34 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
     if (discard) ConfirmAction("작성을 취소할까요?", "입력한 변경 사항이 저장되지 않습니다.",
         onDismiss = { discard = false }, actionLabel = "나가기") {
         discard = false
-        if (savedTransfer) {
-            model.original?.let { original -> model.change { original } }
-            showTransferDetail = true
-        } else model.clear()
+        model.clear()
+    }
+    if (copyDialog) {
+        MoneyNoteDialog(
+            title = "복사하기",
+            onDismiss = { copyDialog = false },
+            actions = {
+                MoneyNoteButton("확인", {
+                    copyDialog = false
+                    model.copyTrade(draft.id, useToday = copyToday)
+                }, Modifier.fillMaxWidth(), emphasized = true)
+            }
+        ) {
+            Column(Modifier.selectableGroup()) {
+                for (today in listOf(true, false)) {
+                    val selected = copyToday == today
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                            .selectable(selected, role = Role.RadioButton) { copyToday = today },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (today) "오늘 날짜로 복사" else "작성한 날짜로 복사",
+                            Modifier.weight(1f), color = if (selected) colors.primary else colors.onSurface)
+                        if (selected) Text("✓", color = colors.primary)
+                    }
+                }
+            }
+        }
     }
     if (delete) ConfirmAction("거래를 삭제할까요?", "관련 잔액과 일일 합계에 반영됩니다.",
         onDismiss = { delete = false }, actionLabel = "삭제") {
@@ -524,10 +599,11 @@ internal fun LedgerError(model: LedgerModel) {
 @Composable
 internal fun EntryField(
     label: String, value: String, modifier: Modifier = Modifier, enabled: Boolean = true,
-    divider: Color? = null, valueColor: Color? = null, onClick: () -> Unit
+    divider: Color? = null, valueColor: Color? = null,
+    valueStyle: TextStyle = EntryText.Value, onClick: () -> Unit
 ) {
     EntryLine(label, modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick), divider) {
-        Text(value, Modifier.weight(1f), style = EntryText.Value,
+        Text(value, Modifier.weight(1f), style = valueStyle,
             color = valueColor ?: MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -611,7 +687,7 @@ private fun TagPill(
 }
 
 @Composable
-private fun TradeKindSelector(current: TradeKind, enabled: Boolean, onSelect: (TradeKind) -> Unit) {
+private fun TradeKindSelector(current: TradeKind, enabled: Boolean, detail: Boolean, onSelect: (TradeKind) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 8.dp)
@@ -622,15 +698,15 @@ private fun TradeKindSelector(current: TradeKind, enabled: Boolean, onSelect: (T
             val selected = kind == current
             val accent = kind.tint(colors)
             val fill by animateColorAsState(
-                if (selected) accent.copy(alpha = 0.12f) else colors.surfaceVariant,
+                if (!selected) colors.surfaceVariant else if (detail) colors.surface else accent.copy(alpha = 0.12f),
                 tween(140), label = "유형 배경"
             )
             val border by animateColorAsState(
-                if (selected) accent else Color.Transparent, tween(140), label = "유형 테두리"
+                if (selected) accent else colors.outline, tween(140), label = "유형 테두리"
             )
             Surface(
                 Modifier.weight(1f).heightIn(min = 36.dp).fillMaxHeight(),
-                color = fill, shape = SelectorShape, border = BorderStroke(1.dp, border)
+                color = fill, shape = SelectorShape, border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, border)
             ) {
                 Box(
                     Modifier.fillMaxSize().selectable(selected, enabled = enabled, role = Role.Tab) {
@@ -639,7 +715,7 @@ private fun TradeKindSelector(current: TradeKind, enabled: Boolean, onSelect: (T
                     contentAlignment = Alignment.Center
                 ) {
                     Text(kind.label, textAlign = TextAlign.Center,
-                        color = if (selected) accent else colors.onSurface,
+                        color = if (selected) accent else if (detail) colors.onSurfaceVariant else colors.onSurface,
                         style = EntryText.Button)
                 }
             }
@@ -669,6 +745,9 @@ private fun RequiredTradeField.toPanel(): Panel = when (this) {
     RequiredTradeField.ASSET -> Panel.ASSET
     RequiredTradeField.DESTINATION -> Panel.DESTINATION
 }
+
+internal fun TradeKind.amountTint(colors: ColorScheme): Color =
+    if (this == TradeKind.EXPENSE) colors.onPrimaryContainer else tint(colors)
 
 internal fun TradeKind.tint(colors: ColorScheme): Color = when (this) {
     TradeKind.INCOME -> colors.secondary

@@ -16,7 +16,12 @@ private val Pretendard = FontFamily(
 )
 
 private fun TextStyle.pretendard(weight: FontWeight = FontWeight.Medium): TextStyle =
-    copy(fontFamily = Pretendard, fontWeight = weight)
+    copy(fontFamily = Pretendard, fontWeight = weight).compact()
+
+private fun TextStyle.compact(): TextStyle = copy(
+    fontSize = (fontSize.value * 0.9f).coerceAtLeast(11f).sp,
+    lineHeight = (lineHeight.value * 0.9f).sp
+)
 
 private val defaults = Typography()
 
@@ -39,11 +44,17 @@ val Typography = Typography(
 )
 
 internal object MoneyNoteText {
-    val ScreenTitle = Typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 26.sp)
+    val ScreenTitle = Typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 26.sp).compact()
     val DialogTitle = Typography.titleLarge
     val Body = Typography.bodyLarge
-    val InputValue = Body.copy(fontSize = 18.sp, lineHeight = 24.sp)
-    val Button = Typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 22.sp)
+    val InputValue = Body.copy(fontSize = 18.sp, lineHeight = 24.sp).compact()
+    val Button = Typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 22.sp).compact()
     val Supporting = Typography.bodyMedium
-    val Amount = Body.copy(fontSize = 18.sp)
+    val Amount = InputValue
+    val DayNumber = defaults.titleMedium.pretendard(FontWeight.Bold)
+        .copy(fontSize = 24.sp, lineHeight = 30.sp).compact()
+    val PanelTitle = Typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp).compact()
+    val KeyNumber = Typography.titleMedium.copy(fontSize = 24.sp, lineHeight = 28.sp).compact()
+    val QuickAmount = Typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 24.sp).compact()
+    val QuickLine = Body.copy(lineHeight = 18.sp)
 }

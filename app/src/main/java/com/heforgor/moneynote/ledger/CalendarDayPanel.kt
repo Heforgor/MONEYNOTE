@@ -105,7 +105,7 @@ internal fun MemoAddButton(enabled: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick, enabled = enabled,
         modifier = Modifier.size(54.dp).semantics { contentDescription = "메모 추가" },
-        shape = CircleShape, color = colors.surface, border = BorderStroke(1.dp, colors.primary)
+        shape = CircleShape, color = colors.surface, border = BorderStroke(com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, colors.primary)
     ) {
         Box(contentAlignment = Alignment.Center) { LineIcon(Glyph.MemoAdd, colors.primary, 25) }
     }

@@ -106,6 +106,9 @@ internal fun DayMemoEditor(model: LedgerModel, memo: DayMemo) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedButton(
+                border = androidx.compose.foundation.BorderStroke(
+                    com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, colors.outline
+                ),
                 onClick = { hideKeyboard(); chooseDate = true }, enabled = !model.busy,
                 shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant)

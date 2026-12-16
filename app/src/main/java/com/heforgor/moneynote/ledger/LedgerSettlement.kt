@@ -100,6 +100,7 @@ internal fun LedgerSettlement(month: YearMonth, model: LedgerModel?, modifier: M
             }
             item {
                 OutlinedButton(
+                border = androidx.compose.foundation.BorderStroke(com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, MaterialTheme.colorScheme.outline),
                     onClick = { export = true }, enabled = canAct,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 12.dp),
                     shape = LedgerShape

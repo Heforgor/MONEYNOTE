@@ -180,8 +180,9 @@ private fun CalendarDateCell(
             Row(
                 Modifier.fillMaxWidth()
                     .background(if (isToday) CalendarNavy else Color.Transparent)
-                    .padding(horizontal = 3.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top
+                    .padding(horizontal = 3.dp, vertical = if (isToday) 0.dp else 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = if (isToday) Alignment.CenterVertically else Alignment.Top
             ) {
                 val date = if (day.dayOfMonth == 1) "${day.monthValue}.1" else day.dayOfMonth.toString()
                 Text(

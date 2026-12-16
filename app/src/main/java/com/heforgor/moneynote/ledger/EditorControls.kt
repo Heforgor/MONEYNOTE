@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import com.heforgor.moneynote.ui.theme.MoneyNoteDesign
 import com.heforgor.moneynote.ui.theme.MoneyNoteText
@@ -95,7 +94,7 @@ internal fun InputPanel(
         ) {
             Text(
                 title, Modifier.weight(1f), color = Color.White,
-                style = EntryText.Title.copy(fontSize = 18.sp, lineHeight = 24.sp)
+                style = MoneyNoteText.PanelTitle
             )
             headerActions()
             if (onEdit != null) PanelHeaderIcon("관리", Glyph.Edit, onEdit)
@@ -272,9 +271,9 @@ internal fun AmountPad(
                             "계산기" -> LineIcon(Glyph.Calculator, colors.onSurface, 24)
                             else -> Text(
                                 key, textAlign = TextAlign.Center,
-                                color = if (done) Color.White else colors.onSurface,
-                                style = if (done) EntryText.Title.copy(fontSize = 18.sp)
-                                    else EntryText.Title.copy(fontSize = 24.sp, lineHeight = 28.sp)
+                                color = if (done) colors.onPrimary else colors.onSurface,
+                                style = if (done) MoneyNoteText.PanelTitle
+                                    else MoneyNoteText.KeyNumber
                             )
                         }
                     }

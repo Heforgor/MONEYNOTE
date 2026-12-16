@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -142,7 +141,7 @@ internal fun QuickEntryScreen(model: LedgerModel, active: Boolean, onSaved: (Loc
                     modifier = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.84f)
                         .padding(top = 4.dp, bottom = 16.dp).height(50.dp),
                     shape = LedgerShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
                 ) { Text("저장(${entries.size})", style = EntryText.Button) }
             }
 
@@ -178,11 +177,11 @@ internal fun QuickEntryScreen(model: LedgerModel, active: Boolean, onSaved: (Loc
                     onClick = model::addQuickDraft, enabled = canSend,
                     modifier = Modifier.size(48.dp).semantics { contentDescription = "임시 거래 추가" },
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.primary, contentColor = Color.White
+                        containerColor = colors.primary, contentColor = colors.onPrimary
                     ),
                     shape = LedgerShape
                 ) {
-                    LineIcon(Glyph.Send, if (canSend) Color.White else colors.onSurfaceVariant, 23)
+                    LineIcon(Glyph.Send, if (canSend) colors.onPrimary else colors.onSurfaceVariant, 23)
                 }
             }
         }
@@ -303,9 +302,9 @@ private fun QuickDraftItem(
                     )
                     Text(
                         "${formatMoney(entry.amount.toLongOrNull() ?: 0L)}원",
-                        Modifier.widthIn(max = 130.dp).alignByBaseline(), color = entry.kind.tint(colors),
+                        Modifier.widthIn(max = 130.dp).alignByBaseline(), color = entry.kind.amountTint(colors),
                         textAlign = TextAlign.End,
-                        style = EntryText.Value.copy(fontSize = 20.sp, lineHeight = 24.sp)
+                        style = com.heforgor.moneynote.ui.theme.MoneyNoteText.QuickAmount
                     )
                     IconButton(
                         onClick = onRemove, enabled = enabled,
@@ -316,7 +315,7 @@ private fun QuickDraftItem(
                 }
                 Text(
                     description, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = colors.onSurface, style = EntryText.Label.copy(lineHeight = 20.sp)
+                    color = colors.onSurface, style = com.heforgor.moneynote.ui.theme.MoneyNoteText.QuickLine
                 )
             }
         }

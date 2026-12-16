@@ -10,14 +10,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+internal object MoneyNotePalette {
+    val Red = Color(0xFFF26770)
+    val Transfer = Color(0xFF555861)
+    val Sky = Color(0xFF73BCE3)
+    val Chart = listOf(
+        Red, Color(0xFFFA9859), Color(0xFFF8D44D), Color(0xFFF7EB32),
+        Color(0xFFB8E951), Color(0xFF78D96D), Color(0xFF61DFCC), Sky,
+        Color(0xFFA587D9), Color(0xFFE374CD), Color(0xFFD861A0)
+    )
+}
+
 private val DarkSurface = Color(0xFF222328)
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFF28B91),
-    onPrimary = Color(0xFF292B32),
+    primary = MoneyNotePalette.Red,
+    onPrimary = Color.White,
     primaryContainer = Color(0xFF39282E),
-    onPrimaryContainer = Color(0xFFF28B91),
-    secondary = Color(0xFF8DAFE8),
+    onPrimaryContainer = MoneyNotePalette.Red,
+    secondary = MoneyNotePalette.Sky,
     background = Color(0xFF17181C),
     onBackground = Color(0xFFF0F0F3),
     surface = DarkSurface,
@@ -26,15 +37,16 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color(0xFFF0F0F3),
     surfaceVariant = Color(0xFF303137),
     onSurfaceVariant = Color(0xFF9698A3),
+    outline = Color(0xFF777984),
     outlineVariant = Color(0xFF303137)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFFD85A65),
-    onPrimary = Color(0xFF292B32),
+    primary = MoneyNotePalette.Red,
+    onPrimary = Color.White,
     primaryContainer = Color(0xFFFBECEF),
-    onPrimaryContainer = Color(0xFFD85A65),
-    secondary = Color(0xFF537DBB),
+    onPrimaryContainer = MoneyNotePalette.Red,
+    secondary = MoneyNotePalette.Sky,
     background = Color(0xFFF7F7F9),
     onBackground = Color(0xFF292B32),
     surface = Color.White,
@@ -43,6 +55,7 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Color(0xFF292B32),
     surfaceVariant = Color(0xFFF7F7F9),
     onSurfaceVariant = Color(0xFF858892),
+    outline = Color(0xFF92939D),
     outlineVariant = Color(0xFFECECF0)
 )
 
@@ -52,6 +65,7 @@ internal object MoneyNoteDesign {
     val ControlGap = 8.dp
     val ControlMinHeight = 48.dp
     val ControlShape = RoundedCornerShape(10.dp)
+    val ControlBorderWidth = 1.5.dp
     val DividerWidth = 1.dp
     const val SmallIconSize = 20
     const val SelectionDurationMillis = 140
@@ -61,6 +75,16 @@ internal object MoneyNoteDesign {
     const val SlidePanelScrimAlpha = 0.42f
     const val DisabledContentAlpha = 0.38f
 }
+
+@Composable
+internal fun moneyNoteSwitchColors(): androidx.compose.material3.SwitchColors =
+    androidx.compose.material3.SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        uncheckedThumbColor = Color.White,
+        checkedTrackColor = MoneyNotePalette.Red,
+        uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline
+    )
 
 private val MoneyNoteShapes = Shapes(
     small = RoundedCornerShape(8.dp),

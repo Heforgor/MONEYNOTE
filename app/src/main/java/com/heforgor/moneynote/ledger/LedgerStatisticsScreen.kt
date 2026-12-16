@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
@@ -73,14 +76,7 @@ internal fun LedgerStatisticsScreen(model: LedgerModel) {
             val modes = listOf(TradeKind.INCOME, TradeKind.EXPENSE)
             LedgerUnderlineTabs(modes.map { it.label }, modes.indexOf(kind), onSelect = { kind = modes[it] }) { tab, label, tint ->
                 val amount = if (tab == 0) summary.total.income else summary.total.expense
-                Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, style = MoneyNoteText.Button, color = tint, maxLines = 1)
-                    if (amount.signum() != 0) {
-                        Text(assetWon(amount), Modifier.weight(1f, fill = false),
-                            style = MoneyNoteText.Amount, color = tint, textAlign = TextAlign.Center)
-                    }
-                }
+                StatisticsTabLabel(label, amount, tint)
             }
             LazyColumn(state = mainScroll, modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (mainGroups.isEmpty()) {
@@ -93,7 +89,7 @@ internal fun LedgerStatisticsScreen(model: LedgerModel) {
                         else Text("현재 금액 구성은 원형 그래프로 표시할 수 없습니다. 분류별 실제 금액을 확인하세요.",
                             Modifier.padding(EntryGutter), style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant)
                     }
-                    item { Spacer(Modifier.fillMaxWidth().height(4.dp).background(colors.surfaceVariant)) }
+                    item { Spacer(Modifier.fillMaxWidth().height(8.dp).background(colors.surfaceVariant)) }
                     items(mainGroups.size, key = { mainGroups[it].key }) { position ->
                         val item = mainGroups[position]
                         StatisticsGroupRow(item, total, statisticsColor(position), chartSafe) {
@@ -168,7 +164,7 @@ private fun StatisticsHeader(
                 Box {
                     OutlinedButton(onClick = { showMenu = true }, contentPadding = PaddingValues(horizontal = 8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+                        border = androidx.compose.foundation.BorderStroke(com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, colors.outline),
                         shape = MaterialTheme.shapes.small) {
                         Text(query.period.label, style = MoneyNoteText.Supporting)
                         LineIcon(Glyph.Down, colors.onSurface, 16)
@@ -221,6 +217,29 @@ private fun StatisticsDateButton(date: LocalDate, label: String, modifier: Modif
     }
 }
 
+private val statisticsTabStyle = MoneyNoteText.Button.copy(
+    fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatisticsTabLabel(label: String, amount: BigInteger, tint: Color) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+    ) {
+        Text(label, style = statisticsTabStyle, color = tint, textAlign = TextAlign.Center)
+        if (amount.signum() != 0) {
+            Text(assetWon(amount), style = statisticsTabStyle, color = tint, textAlign = TextAlign.Center)
+        }
+    }
+}
+private val statisticsRowStyle = MoneyNoteText.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)
+
+@Composable
+private fun statisticsRowAmountColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFBDBDBD) else Color(0xFF626262)
+
 @Composable
 private fun StatisticsGroupRow(
     group: StatisticsGroup, total: BigInteger, color: Color, chartSafe: Boolean, onClick: () -> Unit
@@ -232,10 +251,12 @@ private fun StatisticsGroupRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(42.dp).heightIn(min = 27.dp).background(color, MaterialTheme.shapes.extraSmall),
             contentAlignment = Alignment.Center) {
-            Text(percent ?: "—", color = Color(0xFF202124), style = MoneyNoteText.Supporting)
+            Text(percent ?: "—", color = Color.White,
+                style = MoneyNoteText.Supporting.copy(fontWeight = FontWeight.SemiBold))
         }
-        Text("${group.icon} ${group.name}".trim(), Modifier.weight(1f), style = MoneyNoteText.Body)
-        Text(assetWon(group.amount), Modifier.weight(1f), textAlign = TextAlign.End, style = MoneyNoteText.Amount)
+        Text("${group.icon} ${group.name}".trim(), Modifier.weight(1f), style = statisticsRowStyle)
+        Text(assetWon(group.amount), Modifier.weight(1f), textAlign = TextAlign.End,
+            style = statisticsRowStyle, color = statisticsRowAmountColor())
     }
     HorizontalDivider(color = colors.outlineVariant)
 }
@@ -354,11 +375,12 @@ private fun StatisticsChildRow(
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = EntryGutter, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${group.icon} $name".trim(), Modifier.weight(1.2f), style = MoneyNoteText.Body,
+        Text("${group.icon} $name".trim(), Modifier.weight(1.2f), style = statisticsRowStyle,
             color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
         Text(percent, Modifier.weight(0.48f), textAlign = TextAlign.End,
             style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant)
-        Text(assetWon(group.amount), Modifier.weight(1f), textAlign = TextAlign.End, style = MoneyNoteText.Amount)
+        Text(assetWon(group.amount), Modifier.weight(1f), textAlign = TextAlign.End,
+            style = statisticsRowStyle, color = statisticsRowAmountColor())
     }
     HorizontalDivider(color = colors.outlineVariant)
 }

@@ -38,7 +38,7 @@ AGENTS.md의 지침을 준수하고 DEVELOPMENT_STATUS.md에서 현재 상태를
 Android Studio `Alt + F12`, 프로젝트 루트 PowerShell에서 실행한다.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1 -Publish
 ```
 
 버전 생략 시 최신 정식 버전의 패치 번호 +1. 특정 버전이 필요하면 `-Version <버전>`을 실제 숫자로 바꿔 추가한다. 초기 설정/검증 전용/실패 복구는 RELEASE_GUIDE.md 참조.

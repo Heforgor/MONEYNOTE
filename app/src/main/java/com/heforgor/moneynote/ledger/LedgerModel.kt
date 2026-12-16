@@ -115,6 +115,30 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
         if (id != null) runAction { setInitial(repository.load(id)) }
     }
 
+    private val favoritePreferences = application.getSharedPreferences("ledger-favorites", Application.MODE_PRIVATE)
+    var favoriteIds by mutableStateOf(favoritePreferences.getStringSet("trade-ids", emptySet()).orEmpty().toSet())
+        private set
+
+    fun toggleFavorite() {
+        val entry = draft?.takeIf { it.revision != null && !dirty } ?: return
+        val updated = if (entry.id in favoriteIds) favoriteIds - entry.id else favoriteIds + entry.id
+        runAction {
+            require(withContext(Dispatchers.IO) {
+                favoritePreferences.edit().putStringSet("trade-ids", updated).commit()
+            }) { "자주사용 항목을 저장하지 못했습니다." }
+            favoriteIds = updated
+        }
+    }
+
+    var copiedDraft by mutableStateOf(false)
+        private set
+
+    fun copyTrade(id: String, useToday: Boolean = false) {
+        if (quickEditingId != null || dirty) return
+        val dateTime = if (useToday) java.time.LocalDateTime.now() else null
+        runAction { setInitial(repository.copyDraft(id, dateTime), copied = true) }
+    }
+
     fun openForAsset(asset: Asset, payment: Boolean = false) {
         if (!ready || busy || quickOpen || draft != null || memoDraft != null) return
         if (payment && asset.kind != AssetKind.CARD) return
@@ -430,7 +454,8 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
 
     fun showError(message: String?) { error = message }
 
-    private fun setInitial(entry: TradeDraft?) {
+    private fun setInitial(entry: TradeDraft?, copied: Boolean = false) {
+        copiedDraft = copied
         initialDraft = entry
         draft = entry
     }

@@ -52,6 +52,34 @@ class LedgerRepositoryTest {
         assertEquals(0L.toBigInteger(), balance(repository.dao.asset(bank)!!, repository.dao.observeTrades().first()))
     }
 
+    @Test fun copyingCreatesAnUnsavedDraftWithIndependentPhotos() = runBlocking {
+        val image = DraftPhoto(ledgerId(), byteArrayOf(1, 2, 3))
+        val original = expense(bank, 22).copy(title = "점심", memo = "복사할 메모", photos = listOf(image))
+        repository.save(original)
+
+        val copy = repository.copyDraft(original.id)
+        assertNotEquals(original.id, copy.id)
+        assertNull(copy.revision)
+        assertNull(repository.dao.trade(copy.id))
+        assertEquals(original.day, copy.day)
+        assertEquals(original.time, copy.time)
+        val requested = java.time.LocalDateTime.of(2025, 2, 3, 13, 25, 40)
+        val todayCopy = repository.copyDraft(original.id, requested)
+        assertEquals(requested.toLocalDate(), todayCopy.day)
+        assertEquals(requested.toLocalTime().withSecond(0), todayCopy.time)
+        assertNull(repository.dao.trade(todayCopy.id))
+        assertEquals(original.day, repository.load(original.id).day)
+        assertEquals(original.title, copy.title)
+        assertEquals(original.memo, copy.memo)
+        assertNotEquals(image.id, copy.photos.single().id)
+        assertArrayEquals(image.jpeg, copy.photos.single().jpeg)
+
+        repository.save(copy)
+        assertEquals(44L.toBigInteger(), totals(repository.dao.observeTrades().first()).expense)
+        assertArrayEquals(image.jpeg, repository.dao.photo(image.id))
+        assertArrayEquals(image.jpeg, repository.dao.photo(copy.photos.single().id))
+    }
+
     @Test fun duplicateAndInvalidTransferDoNotCreateAnotherRecord() = runBlocking {
         val draft = expense(bank, 22)
         val attempts = List(2) { async { runCatching { repository.save(draft) } } }.awaitAll()

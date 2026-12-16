@@ -351,7 +351,8 @@ private fun LedgerScreen(
             onTab(LedgerTab.entries[it])
         })
         if (tab != LedgerTab.Memo) {
-            AmountSummary("수입", "지출", colors.secondary, colors.primary,
+            AmountSummary("수입", "지출",
+        com.heforgor.moneynote.ui.theme.MoneyNotePalette.Sky, com.heforgor.moneynote.ui.theme.MoneyNotePalette.Red,
                 listOf(formatMoney(summary.income), formatMoney(summary.expense), formatMoney(summary.net)),
                 flat = true)
         }
@@ -424,7 +425,7 @@ private fun LedgerQuickActions(model: LedgerModel?) {
                 }.semantics { contentDescription = "거래 추가" },
             contentAlignment = Alignment.Center
         ) {
-            LineIcon(Glyph.Add, colors.onPrimary)
+            LineIcon(Glyph.Add, Color.White)
         }
     }
 }
@@ -446,7 +447,7 @@ private fun MoreScreen(
         "분류 설정" to Glyph.Filter
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TitleHeader("설정") {
+        SettingsHeader {
             Text("버전 $versionName", Modifier.padding(end = 16.dp), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium)
         }
@@ -509,13 +510,13 @@ private fun MoreDestination(title: String, description: String, icon: Glyph, ros
 
 
 @Composable
-private fun TitleHeader(title: String, actions: @Composable () -> Unit) {
+private fun SettingsHeader(actions: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
             .heightIn(min = 46.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+        Text("설정", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Medium)
         actions()
     }
@@ -633,10 +634,11 @@ internal enum class Glyph(val pathData: String, val filled: Boolean = false) {
     MemoAdd("M18 11V3H4V20H11 M7 6H9V8H7Z M11 7H15 M7 10H9V12H7Z M11 11H15 M7 14H9V16H7Z M11 15H13 M17.5 14V22 M13.5 18H21.5"),
     MemoPalette("M12 3C6 3 2.5 7 3 12C3.5 17 7.5 21 12 21C14 21 14 19 13 18C12 16.5 13 15 15 15H17C20 15 21 13 21 10C21 6 17 3 12 3Z M7 10H7.2 M9.5 6.8H9.7 M14 6.8H14.2 M17 9.5H17.2"),
     MemoPin("M8 3H16V6H14.5V11L18 15V17H6V15L9.5 11V6H8Z M12 17V22"),
-    Edit("M4 16L15 5Q17 3 19 5Q21 7 19 9L8 20H4Z M14 6L18 10"),
+    Edit("M4 16L16 4Q17 3 18 4L20 6Q21 7 20 8L8 20L3 21Z M14 6L18 10"),
+    Copy("M8 8H20V20H8Z M16 8V4H4V16H8"),
     Delete("M4 6H20 M9 6V4H15V6 M6 6L7 20H17L18 6 M10 10V16 M14 10V16"),
     Mic("M9 5Q9 2 12 2Q15 2 15 5V11Q15 14 12 14Q9 14 9 11Z M6 10V11Q6 17 12 17Q18 17 18 11V10 M12 17V22 M9 22H15"),
-    Drag("M8 5H8.3 M15.7 5H16 M8 12H8.3 M15.7 12H16 M8 19H8.3 M15.7 19H16"),
+    Drag("M4 6H20 M4 12H20 M4 18H20"),
     StatisticsBars(
         "M4 10H7Q8 10 8 11V19Q8 20 7 20H4Q3 20 3 19V11Q3 10 4 10Z " +
             "M10.5 4H13.5Q14.5 4 14.5 5V19Q14.5 20 13.5 20H10.5Q9.5 20 9.5 19V5Q9.5 4 10.5 4Z " +

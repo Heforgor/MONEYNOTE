@@ -18,7 +18,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import com.heforgor.moneynote.ui.theme.MoneyNoteDesign
@@ -75,14 +74,14 @@ internal fun MoneyNoteButton(
             onClick = onClick, modifier = sizedModifier, enabled = enabled,
             shape = MoneyNoteDesign.ControlShape, contentPadding = padding,
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.primary, contentColor = Color.White, disabledContentColor = disabledText
+                containerColor = colors.primary, contentColor = colors.onPrimary, disabledContentColor = disabledText
             )
         ) { text() }
     } else {
         OutlinedButton(
             onClick = onClick, modifier = sizedModifier, enabled = enabled,
             shape = MoneyNoteDesign.ControlShape, contentPadding = padding,
-            border = BorderStroke(MoneyNoteDesign.DividerWidth, colors.outlineVariant),
+            border = BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.outline),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = colors.surface, contentColor = colors.onSurface, disabledContentColor = disabledText
             )

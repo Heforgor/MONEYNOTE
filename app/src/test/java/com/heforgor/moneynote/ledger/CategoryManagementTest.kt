@@ -33,6 +33,26 @@ class CategoryManagementTest {
         }
     }
 
+    @Test fun reorderingParentAndChildRowsPreservesTradeLinks() = runBlocking {
+        withLedger { db, repo ->
+            val roots = listOf(expense("root-a"), expense("root-b"))
+            val children = listOf(expense("child-a", "root-a"), expense("child-b", "root-a"))
+            repo.putCategories(roots + children)
+            val previous = trade("linked", "child-a")
+            db.ledger().insertTrade(previous)
+
+            for (rows in listOf(roots, children)) {
+                repo.putCategories(reordered(rows, 0, 1).mapIndexed { index, entry ->
+                    entry.copy(orderIndex = index)
+                })
+                assertEquals(0, db.ledger().category(rows[1].id)?.orderIndex)
+                assertEquals(1, db.ledger().category(rows[0].id)?.orderIndex)
+            }
+            assertEquals("root-a", db.ledger().category("child-a")?.parentId)
+            assertEquals(previous, db.ledger().trade(previous.id))
+        }
+    }
+
     @Test fun hideKeepsHistoricalCategoriesTransactionsAndBudgets() = runBlocking {
         withLedger { db, repo ->
             val dao = db.ledger()

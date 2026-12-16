@@ -55,11 +55,11 @@ internal fun CardPerformanceSettings(model: LedgerModel, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(card.name, Modifier.weight(1f), style = MoneyNoteText.Body)
                     OutlinedButton(onClick = { modeCard = card.id }, modifier = Modifier.weight(1f),
-                        enabled = !model.busy, contentPadding = PaddingValues(5.dp)) {
+                        enabled = !model.busy, border = androidx.compose.foundation.BorderStroke(com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, MaterialTheme.colorScheme.outline), contentPadding = PaddingValues(5.dp)) {
                         Text(profile.mode.label, style = MoneyNoteText.Supporting)
                     }
                     OutlinedButton(onClick = { amount = profile.goal?.toString().orEmpty(); amountCard = card.id },
-                        modifier = Modifier.weight(1.15f), enabled = !model.busy, contentPadding = PaddingValues(5.dp)) {
+                        modifier = Modifier.weight(1.15f), enabled = !model.busy, border = androidx.compose.foundation.BorderStroke(com.heforgor.moneynote.ui.theme.MoneyNoteDesign.ControlBorderWidth, MaterialTheme.colorScheme.outline), contentPadding = PaddingValues(5.dp)) {
                         Text(profile.goal?.toBigInteger()?.let(::assetWon) ?: "목표 없음", style = MoneyNoteText.Supporting)
                     }
                 }
@@ -146,8 +146,9 @@ internal fun MoreSettings(model: LedgerModel, onBack: () -> Unit) {
             LedgerError(model)
             for (kind in listOf(TradeKind.INCOME, TradeKind.EXPENSE)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = EntryGutter), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${kind.label} 소분류 사용", Modifier.weight(1f), style = MoneyNoteText.Body)
+                    Text("${kind.label} 소분류 기능", Modifier.weight(1f), style = MoneyNoteText.Body)
                     Switch(model.snapshot.showSubcategories(kind), { model.setSubcategoryMode(kind, it) },
+                            colors = com.heforgor.moneynote.ui.theme.moneyNoteSwitchColors(),
                         enabled = !model.busy)
                 }
             }

@@ -1,5 +1,6 @@
 package com.heforgor.moneynote.ledger
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
@@ -57,19 +58,20 @@ internal fun CategoryManager(model: LedgerModel, kind: TradeKind, onBack: () -> 
         LedgerError(model)
         if (parentId == null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = EntryGutter), verticalAlignment = Alignment.CenterVertically) {
-                Text("소분류 사용", Modifier.weight(1f), style = MoneyNoteText.Body)
-                Switch(checked = showChildren, onCheckedChange = { model.setSubcategoryMode(kind, it) }, enabled = !model.busy)
+                Text("소분류 기능", Modifier.weight(1f), style = MoneyNoteText.Body)
+                Switch(checked = showChildren, onCheckedChange = { model.setSubcategoryMode(kind, it) }, enabled = !model.busy,
+                    colors = com.heforgor.moneynote.ui.theme.moneyNoteSwitchColors())
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         if (visible.isEmpty()) PanelEmpty()
-        LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
             itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->
                 val showCount = showChildren && item.parentId == null
                 val branches = children[item.id].orEmpty()
                 ManagedRow(
-                    title = "${item.icon}  ${item.name}" + if (showCount) " (${branches.size})" else "",
-                    detail = branches.takeIf { showCount && it.isNotEmpty() }?.joinToString(" · ") { it.name },
+                    title = "${item.icon}  ${item.name}" + if (showCount && branches.isNotEmpty()) " (${branches.size})" else "",
+                    detail = branches.takeIf { showCount && it.isNotEmpty() }?.joinToString(", ") { it.name },
                     enabled = !model.busy, index = index, size = visible.size,
                     onMove = { to -> model.categories(reordered(visible, index, to).mapIndexed { n, c ->
                         c.copy(orderIndex = n)
@@ -274,14 +276,7 @@ internal fun ManagedRow(
         Column {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (categoryControls) {
-                    if (showDelete) IconButton(onClick = onDelete, enabled = enabled,
-                        modifier = Modifier.semantics { contentDescription = "분류 삭제" }) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
-                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                Text("−", style = MoneyNoteText.Button)
-                            }
-                        }
-                    }
+                    if (showDelete) ManagedDeleteIcon(enabled, onDelete)
                     ManagedRowText(title, detail, Modifier.weight(1f))
                     actions()
                     if (showEdit) EditorIcon("수정", Glyph.Edit, enabled, onEdit)
@@ -318,6 +313,17 @@ internal fun ManagedRow(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+@Composable
+internal fun ManagedDeleteIcon(enabled: Boolean, onDelete: () -> Unit) {
+    IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.semantics { contentDescription = "삭제" }) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.size(width = 10.dp, height = 2.5.dp).background(Color.White, CircleShape))
+            }
         }
     }
 }

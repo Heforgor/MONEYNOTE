@@ -18,6 +18,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -87,9 +91,11 @@ private fun LedgerValueChart(
                         val center = Offset(x(index), y(amount))
                         if (selected == index) {
                             drawCircle(lineColor.copy(alpha = 0.16f), 10.dp.toPx(), center)
+                            drawCircle(Color.White, 8.dp.toPx(), center)
                             drawCircle(lineColor, 8.dp.toPx(), center, style = Stroke(1.5.dp.toPx()))
+                        } else {
+                            drawCircle(lineColor, 3.dp.toPx(), center)
                         }
-                        drawCircle(lineColor, 3.dp.toPx(), center)
                     }
                 } else {
                     val base = y(BigInteger.ZERO)
@@ -118,12 +124,8 @@ private fun LedgerValueChart(
                 val x = column * (selected + 0.5f)
                 if (lineValues != null) {
                     val amount = lineValues[selected]
-                    val label = assetWon(amount)
-                    val targetWidth = if (showValues) 170.dp else maxOf(170.dp, (label.length * 8 + 12).dp)
-                    val width = minOf(targetWidth, maxWidth)
-                    val left = (x - width / 2).coerceIn(0.dp, maxWidth - width)
-                    val top = (chartTop + plotHeight * ratio(amount) - 42.dp).coerceAtLeast(0.dp)
-                    BalanceBubble(label, width, x - left, Modifier.offset(left, top))
+                    BalanceBubble(assetWon(amount), x, chartTop + plotHeight * ratio(amount),
+                        Modifier.matchParentSize())
                 } else {
                     val point = bars[selected]
                     val leftSpace = x - column / 2
@@ -160,33 +162,57 @@ private fun LedgerValueChart(
 }
 
 @Composable
-private fun BalanceBubble(label: String, width: Dp, tip: Dp, modifier: Modifier) {
+private fun BalanceBubble(label: String, pointX: Dp, pointY: Dp, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.primary
-    Box(modifier.width(width).height(42.dp)) {
-        Canvas(Modifier.matchParentSize()) {
-            val bottom = size.height - 8.dp.toPx()
-            val tipX = tip.toPx().coerceIn(0f, size.width)
-            val base = tipX.coerceIn(12.dp.toPx().coerceAtMost(size.width / 2), size.width - 12.dp.toPx().coerceAtMost(size.width / 2))
-            val radius = 6.dp.toPx().coerceAtMost(size.width / 4)
-            val shape = Path().apply {
-                moveTo(radius, 0f)
-                lineTo(size.width - radius, 0f)
-                quadraticTo(size.width, 0f, size.width, radius)
-                lineTo(size.width, bottom - radius)
-                quadraticTo(size.width, bottom, size.width - radius, bottom)
-                lineTo(base + radius, bottom)
-                lineTo(tipX, size.height)
-                lineTo(base - radius, bottom)
-                lineTo(radius, bottom)
-                quadraticTo(0f, bottom, 0f, bottom - radius)
-                lineTo(0f, radius)
-                quadraticTo(0f, 0f, radius, 0f)
-                close()
+    SubcomposeLayout(modifier) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val x = pointX.toPx()
+        val y = pointY.toPx()
+        val gap = 12.dp.roundToPx()
+        val tail = 7.dp.roundToPx()
+        val aboveSpace = (y.toInt() - gap).coerceAtLeast(0)
+        val belowSpace = (height - y.toInt() - gap).coerceAtLeast(0)
+        val text = subcompose("amount") {
+            Text(label, Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                style = MoneyNoteText.Supporting.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White, textAlign = TextAlign.Center)
+        }.single().measure(Constraints(maxWidth = width, maxHeight = (maxOf(aboveSpace, belowSpace) - tail).coerceAtLeast(0)))
+        val bubbleHeight = text.height + tail
+        val above = bubbleHeight <= aboveSpace || aboveSpace >= belowSpace
+        val left = (x - text.width / 2f).roundToInt().coerceIn(0, width - text.width)
+        val top = (if (above) y - gap - bubbleHeight else y + gap).roundToInt()
+            .coerceIn(0, (height - bubbleHeight).coerceAtLeast(0))
+        val tip = (x - left).coerceIn(0f, text.width.toFloat())
+        val background = subcompose("shape") {
+            Canvas(Modifier.fillMaxSize()) {
+                val body = size.height - tail
+                val radius = minOf(5.dp.toPx(), size.width / 4, body / 2)
+                val halfTail = minOf(5.dp.toPx(), size.width / 4)
+                val inset = radius + halfTail
+                val base = tip.coerceIn(inset, size.width - inset)
+                fun vertical(value: Float) = if (above) value else size.height - value
+                drawPath(Path().apply {
+                    moveTo(radius, vertical(0f))
+                    lineTo(size.width - radius, vertical(0f))
+                    quadraticTo(size.width, vertical(0f), size.width, vertical(radius))
+                    lineTo(size.width, vertical(body - radius))
+                    quadraticTo(size.width, vertical(body), size.width - radius, vertical(body))
+                    lineTo(base + halfTail, vertical(body))
+                    lineTo(tip, vertical(size.height))
+                    lineTo(base - halfTail, vertical(body))
+                    lineTo(radius, vertical(body))
+                    quadraticTo(0f, vertical(body), 0f, vertical(body - radius))
+                    lineTo(0f, vertical(radius))
+                    quadraticTo(0f, vertical(0f), radius, vertical(0f))
+                    close()
+                }, color)
             }
-            drawPath(shape, color)
+        }.single().measure(Constraints.fixed(text.width, bubbleHeight))
+        layout(width, height) {
+            background.place(left, top)
+            text.place(left, top + if (above) 0 else tail)
         }
-        Text(label, Modifier.align(Alignment.TopCenter).padding(horizontal = 5.dp, vertical = 5.dp),
-            style = MoneyNoteText.Supporting, color = Color.White, textAlign = TextAlign.Center)
     }
 }
 

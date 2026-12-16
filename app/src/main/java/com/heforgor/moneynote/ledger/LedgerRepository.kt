@@ -84,6 +84,19 @@ internal class LedgerRepository(
         )
     }
 
+    suspend fun copyDraft(id: String, dateTime: java.time.LocalDateTime? = null): TradeDraft = db.withTransaction {
+        val saved = load(id)
+        saved.copy(
+            id = ledgerId(),
+            revision = null,
+            day = dateTime?.toLocalDate() ?: saved.day,
+            time = dateTime?.toLocalTime()?.withSecond(0)?.withNano(0) ?: saved.time,
+            photos = saved.photos.map { photo ->
+                DraftPhoto(ledgerId(), requireNotNull(dao.photo(photo.id)) { "첨부 사진을 불러오지 못했습니다." })
+            }
+        )
+    }
+
     suspend fun save(draft: TradeDraft) = db.withTransaction {
         write(prepare(draft))
     }

@@ -45,6 +45,30 @@ class LedgerStatisticsTest {
         }
     }
 
+    @Test fun pieLabelsFollowSliceAnglesAndStayOutsideThePieWithinTheChart() {
+        val groups = List(10) { index ->
+            StatisticsGroup(index.toString(), "Group $index", "", BigInteger.ONE)
+        }
+        val slices = statisticsSlices(groups, BigInteger.TEN)
+        val labels = pieLabels(slices, 310.dp, 80.dp, 42.dp)
+        val lefts = labels.map { pieLabelLeft(it, 400.dp, 310.dp, 80.dp, 42.dp, 80.dp) }
+        assertEquals(10, labels.size)
+        labels.zip(lefts).forEach { (label, left) ->
+            assertTrue(left >= 4.dp && left + 80.dp <= 396.dp)
+            val innerEdge = if (label.right) left else left + 80.dp
+            val dx = kotlin.math.abs((innerEdge - 200.dp).value)
+            val dy = (kotlin.math.abs((label.top + 21.dp - 155.dp).value) - 21f).coerceAtLeast(0f)
+            assertTrue(dx * dx + dy * dy >= 90f * 90f - 0.1f)
+        }
+        for (right in listOf(false, true)) {
+            val column = labels.zip(lefts).filter { it.first.right == right }
+            val middle = column.minBy { kotlin.math.abs((it.first.top + 21.dp - 155.dp).value) }
+            val pole = column.maxBy { kotlin.math.abs((it.first.top + 21.dp - 155.dp).value) }
+            val inward = if (right) middle.second - pole.second else pole.second - middle.second
+            assertTrue(inward > 20.dp)
+        }
+    }
+
     @Test fun periodsUseInclusiveSundayLeapDayAndYearBoundaries() {
         val weekly = StatisticsRange(StatisticsPeriod.WEEK, LocalDate.of(2024, 12, 31))
         assertEquals(LocalDate.of(2024, 12, 29), weekly.range.first)

@@ -11,7 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,11 +40,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val statisticsPalette = listOf(
-    Color(0xFFF26770), Color(0xFFFA9859), Color(0xFFF8D44D), Color(0xFFF7EB32),
-    Color(0xFFB8E951), Color(0xFF78D96D), Color(0xFF61DFCC), Color(0xFF73BCE3),
-    Color(0xFFA587D9), Color(0xFFE374CD), Color(0xFFD861A0)
-)
+private val statisticsPalette = com.heforgor.moneynote.ui.theme.MoneyNotePalette.Chart
 
 internal fun statisticsColor(rank: Int): Color = statisticsPalette[rank % statisticsPalette.size]
 
@@ -70,24 +66,39 @@ private fun direction(angle: Double): Offset {
     return Offset(cos(radians).toFloat(), sin(radians).toFloat())
 }
 
+private val pieLabelStyle = MoneyNoteText.Supporting.copy(
+    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal
+)
+
 internal data class PieLabel(val slice: StatisticsSlice, val top: Dp, val right: Boolean)
 
 internal fun pieLabels(slices: List<StatisticsSlice>, height: Dp, radius: Dp, row: Dp): List<PieLabel> {
     val margin = 6.dp
     val limit = ((height - margin * 2) / row).toInt().coerceAtLeast(1)
     return listOf(false, true).flatMap { right ->
-        val ordered = slices.filter { it.sweep >= 9.0 && (direction(it.mid).x >= 0f) == right }
-            .take(limit).sortedBy { direction(it.mid).y }
+        val ordered = slices.asSequence().filter { it.sweep >= 9.0 && (direction(it.mid).x >= 0f) == right }
+            .take(limit).toList().sortedBy { direction(it.mid).y }
         var minimum = margin
         ordered.mapIndexed { index, slice ->
             val maximum = (height - margin - row * (ordered.size - index)).coerceAtLeast(margin)
-            val ideal = height / 2 + radius * direction(slice.mid).y - row / 2
+            val ideal = height / 2 + (radius + 24.dp) * direction(slice.mid).y - row / 2
             // Dp rounding can put the lower bound fractionally above the last available slot.
             val top = ideal.coerceIn(minimum.coerceAtMost(maximum), maximum)
             minimum = top + row
             PieLabel(slice, top, right)
         }
     }
+}
+
+internal fun pieLabelLeft(label: PieLabel, width: Dp, height: Dp, radius: Dp, row: Dp, labelWidth: Dp): Dp {
+    val safeRadius = (radius + 10.dp).value
+    val nearestY = (kotlin.math.abs((label.top + row / 2 - height / 2).value) - row.value / 2)
+        .coerceAtLeast(0f)
+    val clearance = kotlin.math.sqrt((safeRadius * safeRadius - nearestY * nearestY).coerceAtLeast(0f)).dp
+    val preferred = (radius + 15.dp) * kotlin.math.abs(direction(label.slice.mid).x)
+    val maxOffset = (width / 2 - labelWidth - 4.dp).coerceAtLeast(0.dp)
+    val offset = maxOf(3.dp, clearance, preferred).coerceAtMost(maxOffset)
+    return if (label.right) width / 2 + offset else width / 2 - offset - labelWidth
 }
 
 @Composable
@@ -111,8 +122,9 @@ internal fun StatisticsPie(groups: List<StatisticsGroup>, total: BigInteger) {
         val originalDiameter = minOf(222.dp, availableWidth * if (availableWidth >= 275.dp) 0.53f else 0.67f)
         val diameter = originalDiameter * 0.77f
         val radius = diameter / 2
-        val chartHeight = (originalDiameter + 60.dp).coerceAtLeast(194.dp)
-        val labelWidth = ((availableWidth - diameter) / 2 - 17.dp).coerceAtLeast(0.dp)
+        val chartHeight = (originalDiameter + 60.dp).coerceAtLeast(194.dp) * 1.2f
+        val sideSpace = (availableWidth - diameter) / 2 - 23.dp
+        val labelWidth = (sideSpace - (sideSpace - 52.dp).coerceIn(0.dp, 14.dp)).coerceAtLeast(0.dp)
         val labelRow = 42.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val labels = if (labelWidth >= 52.dp && labelRow <= chartHeight - 12.dp) {
             remember(slices, chartHeight, radius, labelRow) { pieLabels(slices, chartHeight, radius, labelRow) }
@@ -165,30 +177,37 @@ internal fun StatisticsPie(groups: List<StatisticsGroup>, total: BigInteger) {
                     val index = slices.indexOf(label.slice)
                     val vector = direction(label.slice.mid)
                     val start = origin + vector * (circle + 8.dp.toPx() * displaced[index])
-                    val end = Offset(
-                        if (label.right) size.width - labelWidth.toPx() - 4.dp.toPx()
-                        else labelWidth.toPx() + 4.dp.toPx(), label.top.toPx() + labelRow.toPx() / 2
-                    )
-                    val radial = start + vector * 10.dp.toPx()
-                    val approach = if (label.right) end.x - 10.dp.toPx() else end.x + 10.dp.toPx()
+                    val left = pieLabelLeft(label, availableWidth, chartHeight, radius, labelRow, labelWidth).toPx()
+                    val halfWidth = labelWidth.toPx() / 2
+                    val halfHeight = labelRow.toPx() / 2
+                    val labelCenter = Offset(left + halfWidth, label.top.toPx() + halfHeight)
+                    val fromLabel = start - labelCenter
+                    // Meet the facing edge of the label, even when it sits above or below the pie.
+                    val edge = maxOf(kotlin.math.abs(fromLabel.x) / halfWidth,
+                        kotlin.math.abs(fromLabel.y) / halfHeight, 1f)
+                    val end = labelCenter + fromLabel / edge
+                    val travel = end - start
+                    val reach = minOf(8.dp.toPx(), travel.getDistance() / 4)
+                    val first = start + travel * 0.28f + vector * reach
+                    val second = end - travel * 0.24f
                     val connector = Path().apply {
                         moveTo(start.x, start.y)
-                        cubicTo(radial.x, radial.y, approach, end.y, end.x, end.y)
+                        cubicTo(first.x, first.y, second.x, second.y, end.x, end.y)
                     }
-                    drawPath(connector, statisticsColor(label.slice.rank), style = Stroke(1.dp.toPx()))
+                    drawPath(connector, statisticsColor(label.slice.rank), style = Stroke(1.35.dp.toPx()))
                 }
             }
             labels.forEach { positioned ->
                 val slice = positioned.slice
-                val alignment = if (positioned.right) Alignment.TopEnd else Alignment.TopStart
-                val textAlign = if (positioned.right) TextAlign.Start else TextAlign.End
-                Column(Modifier.align(alignment).offset(y = positioned.top).width(labelWidth)
-                    .padding(horizontal = 2.dp)) {
+                val left = pieLabelLeft(positioned, availableWidth, chartHeight, radius, labelRow, labelWidth)
+                Column(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(left, positioned.top)
+                    .width(labelWidth).height(labelRow).padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.Center) {
                     Text("${slice.group.icon} ${slice.group.name}".trim(), Modifier.fillMaxWidth(),
-                        style = MoneyNoteText.Supporting.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface, textAlign = textAlign,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        style = pieLabelStyle.copy(fontWeight = FontWeight.Bold), color = colors.onSurface,
+                        textAlign = TextAlign.Left, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${statisticsPercent(slice.group.amount, total, 1)?.toPlainString()}%", Modifier.fillMaxWidth(),
-                        style = MoneyNoteText.Supporting.copy(fontSize = 13.sp), color = colors.onSurface, textAlign = textAlign)
+                        style = pieLabelStyle, color = colors.onSurface, textAlign = TextAlign.Left, maxLines = 1)
                 }
             }
             slices.firstOrNull { it.group.key == selected }?.let { slice ->

@@ -200,7 +200,7 @@ private fun AssetOverviewRow(
 @Composable
 internal fun assetTone(amount: BigInteger): androidx.compose.ui.graphics.Color {
     val colors = MaterialTheme.colorScheme
-    return when (amount.signum()) { -1 -> colors.primary; 1 -> colors.secondary; else -> colors.onSurface }
+    return when (amount.signum()) { -1 -> colors.onPrimaryContainer; 1 -> colors.secondary; else -> colors.onSurface }
 }
 
 private fun monthPeriods(month: YearMonth) = (5L downTo 0L).map {
@@ -336,7 +336,7 @@ private fun AssetDetail(
                 if (asset.kind == AssetKind.CARD) OutlinedButton(
                     onClick = { model.openForAsset(asset, payment = true) },
                     modifier = Modifier.size(52.dp), shape = CircleShape,
-                    contentPadding = PaddingValues(0.dp), border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary),
+                    contentPadding = PaddingValues(0.dp), border = androidx.compose.foundation.BorderStroke(MoneyNoteDesign.ControlBorderWidth, colors.primary),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, contentColor = colors.primary)
                 ) { Text("결제", style = MoneyNoteText.Supporting) }
                 FloatingActionButton(onClick = { model.openForAsset(asset) }, shape = CircleShape,

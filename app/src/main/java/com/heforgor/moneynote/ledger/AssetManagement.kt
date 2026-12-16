@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -111,7 +110,7 @@ internal fun AssetInfoEditor(model: LedgerModel, asset: Asset?, onBack: () -> Un
                 EntryLine("총액반영") {
                     Spacer(Modifier.weight(1f))
                     Switch(include, { include = it }, enabled = !model.busy,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, uncheckedThumbColor = Color.White))
+                        colors = com.heforgor.moneynote.ui.theme.moneyNoteSwitchColors())
                 }
                 EntryLine("표시/숨김") {
                     Spacer(Modifier.weight(1f))
@@ -260,7 +259,7 @@ internal fun AssetListManager(model: LedgerModel, mode: String, onBack: () -> Un
                     } else {
                         Row(Modifier.fillMaxWidth().padding(horizontal = EntryGutter).heightIn(min = 48.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (mode == "delete") DeleteAssetIcon(!model.busy) { removing = item }
+                            if (mode == "delete") ManagedDeleteIcon(!model.busy) { removing = item }
                             Text(item.name, Modifier.weight(1f), style = MoneyNoteText.Body)
                             Text(assetWon(amount), style = MoneyNoteText.Amount, color = assetTone(amount))
                             when (mode) {
@@ -280,15 +279,6 @@ internal fun AssetListManager(model: LedgerModel, mode: String, onBack: () -> Un
         }
     }
     removing?.let { DeleteAssetDialog(model, it, { removing = null }) }
-}
-
-@Composable
-private fun DeleteAssetIcon(enabled: Boolean, action: () -> Unit) {
-    IconButton(onClick = action, enabled = enabled, modifier = Modifier.semantics { contentDescription = "삭제" }) {
-        Box(Modifier.size(22.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-            Text("−", style = MoneyNoteText.Button, color = Color.White)
-        }
-    }
 }
 
 @Composable

@@ -21,13 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import com.heforgor.moneynote.ui.theme.MoneyNotePalette
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.heforgor.moneynote.ui.theme.MoneyNoteText
 import com.heforgor.moneynote.ui.Glyph
 import com.heforgor.moneynote.ui.LineIcon
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -97,28 +97,27 @@ internal fun DailyDateHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val badge = when (day.dayOfWeek) {
-        DayOfWeek.SATURDAY -> colors.secondary
+        DayOfWeek.SATURDAY -> MoneyNotePalette.Sky
         DayOfWeek.SUNDAY -> colors.primary
         else -> colors.onSurfaceVariant
     }
     if (separated) Spacer(Modifier.fillMaxWidth().height(6.dp).background(colors.surfaceVariant))
     Surface(modifier.fillMaxWidth(), color = colors.surface) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(day.dayOfMonth.toString(), style = MoneyNoteText.ScreenTitle.copy(
-                fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold))
+            Text(day.dayOfMonth.toString(), style = MoneyNoteText.DayNumber)
             Surface(shape = MaterialTheme.shapes.small, color = badge.copy(alpha = 0.14f)) {
                 Text(day.format(dayOfWeekLabel), Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    color = badge, style = MaterialTheme.typography.labelSmall)
+                    color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
             }
             Text("${day.year}.${day.monthValue}", color = colors.onSurfaceVariant, style = MoneyNoteText.Supporting)
             Spacer(Modifier.weight(0.12f))
-            Text("${formatMoney(total.income)}원", color = colors.secondary, style = MoneyNoteText.Amount,
+            Text("${formatMoney(total.income)}원", color = MoneyNotePalette.Sky, style = MoneyNoteText.Amount,
                 modifier = Modifier.weight(1f).semantics { contentDescription = "$positiveLabel ${formatMoney(total.income)}원" }, textAlign = TextAlign.End)
-            Text("${formatMoney(total.expense)}원", color = colors.primary, style = MoneyNoteText.Amount,
+            Text("${formatMoney(total.expense)}원", color = MoneyNotePalette.Red, style = MoneyNoteText.Amount,
                 modifier = Modifier.weight(1f).semantics { contentDescription = "$negativeLabel ${formatMoney(total.expense)}원" }, textAlign = TextAlign.End)
         }
     }
@@ -147,11 +146,11 @@ internal fun DailyTradeRow(
             enabled = enabled, role = Role.Button, onClick = onOpen, onLongClick = onLongPress
         )) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(Modifier.weight(0.55f), verticalAlignment = Alignment.CenterVertically,
+                Row(Modifier.weight(0.44f), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (transfer) LineIcon(Glyph.Transfer, colors.onSurfaceVariant, 16)
                     Text(if (transfer) categoryName else "$icon $categoryName",
@@ -159,17 +158,21 @@ internal fun DailyTradeRow(
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium,
+                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (direction.isBlank()) time else "$time  $direction",
                         style = MoneyNoteText.Supporting, color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Column(Modifier.weight(0.75f), horizontalAlignment = Alignment.End) {
+                Column(Modifier.widthIn(max = 128.dp), horizontalAlignment = Alignment.End) {
                     Text("$prefix${formatMoney(assetDelta?.abs() ?: entry.amount)}원",
                         style = MoneyNoteText.Amount, textAlign = TextAlign.End,
                         color = assetDelta?.let { assetTone(it) }
-                            ?: if (transfer) colors.onSurface else entry.kind.tint(colors))
+                            ?: when (entry.kind) {
+                                TradeKind.INCOME -> MoneyNotePalette.Sky
+                                TradeKind.EXPENSE -> MoneyNotePalette.Red
+                                TradeKind.TRANSFER -> colors.onSurface
+                            })
                     if (balanceAfter != null) Text(assetWon(balanceAfter), color = colors.onSurfaceVariant,
                         style = MoneyNoteText.Supporting, textAlign = TextAlign.End)
                 }
