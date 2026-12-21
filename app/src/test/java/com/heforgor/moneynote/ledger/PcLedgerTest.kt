@@ -3,6 +3,7 @@ package com.heforgor.moneynote.ledger
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -51,6 +52,65 @@ class PcLedgerTest {
         assertNull(pcOrigin("moneynote.local:8080", "192.168.1.3", false))
         assertEquals("http://moneynote.local:8080", pcOrigin("moneynote.local:8080", "192.168.1.3", true))
         assertEquals("http://192.168.1.3:8080", pcOrigin("192.168.1.3:8080", "192.168.1.3", false))
+    }
+
+    @Test fun batchRollsBackInvalidRowsAndRecognizesAnIdenticalRetry() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build()
+        try {
+            LedgerRepository(db).seed()
+            val api = PcLedgerApi(context, db)
+            val dao = db.ledger()
+            val category = dao.observeCategories().first().first { it.kind == TradeKind.EXPENSE }
+            fun row(amount: String) = JSONObject().put("id", ledgerId()).put("kind", "EXPENSE")
+                .put("amount", amount).put("day", "2026-12-12").put("time", "13:00")
+                .put("assetId", "default-CASH").put("categoryId", category.id).put("title", "가상 식비")
+            val first = row("1200")
+            val second = row("-200").put("assetId", "missing")
+            val rows = JSONObject().put("rows", JSONArray().put(first).put(second))
+            suspend fun send(route: String, input: JSONObject) = api.handle("POST", "/api/$route", input.toString())
+
+            val invalid = runCatching { send("batch", rows) }.exceptionOrNull() as PcProblem
+            assertEquals(400, invalid.status)
+            assertTrue(invalid.message.orEmpty().startsWith("2행"))
+            assertTrue(dao.observeTrades().first().isEmpty())
+
+            second.put("assetId", "default-CASH")
+            val transfer = row("500").put("kind", "TRANSFER").put("destinationId", "default-BANK")
+            rows.getJSONArray("rows").put(transfer)
+            assertEquals(3, send("batch", rows).getInt("count"))
+            assertTrue(send("batch", rows).getBoolean("alreadySaved"))
+            assertEquals(3, dao.observeTrades().first().size)
+
+            val daily = send("state", JSONObject().put("view", "daily").put("month", "2026-12"))
+            assertEquals("1000", daily.getJSONArray("days").getJSONObject(0).getString("expense"))
+            val stats = send("state", JSONObject().put("view", "stats").put("month", "2026-12")
+                .put("statsKind", "EXPENSE").put("statsGroup", statisticsCategoryKey(category.id)))
+            assertEquals(2, stats.getInt("count"))
+            assertEquals("1000", stats.getJSONObject("summary").getString("expense"))
+            assertEquals("100.0", stats.getJSONObject("groupsByKind").getJSONObject("EXPENSE")
+                .getJSONArray("items").getJSONObject(0).getString("percent"))
+            assertEquals("가상 식비", send("suggestions", JSONObject().put("query", "가상")).getJSONArray("titles").getString(0))
+
+            first.put("amount", "1300")
+            val collision = runCatching { send("batch", rows) }.exceptionOrNull() as PcProblem
+            assertEquals(409, collision.status)
+            assertEquals(1200L, dao.trade(first.getString("id"))!!.amount)
+
+            val filtered = send("state", JSONObject().put("view", "search").put("month", "2027-01")
+                .put("start", "2026-12-12").put("end", "2026-12-12").put("low", "1000").put("query", "식비"))
+            assertEquals(1, filtered.getInt("count"))
+            assertEquals("1200", filtered.getJSONObject("summary").getString("expense"))
+
+            val different = dao.observeCategories().first().first { it.kind == TradeKind.EXPENSE && it.id != category.id }
+            val refund = row("-100").put("categoryId", different.id)
+            send("batch", JSONObject().put("rows", JSONArray().put(refund)))
+            val updated = send("state", JSONObject().put("view", "stats").put("month", "2026-12"))
+            assertEquals("900", updated.getJSONObject("summary").getString("expense"))
+            val expense = updated.getJSONObject("groupsByKind").getJSONObject("EXPENSE")
+            assertFalse(expense.getBoolean("pie"))
+            assertTrue(expense.getJSONArray("items").getJSONObject(0).isNull("percent"))
+        } finally { db.close() }
     }
 
     @Test fun pcCreatesReadsAndRejectsStaleMobileTradeEdits() = runBlocking {

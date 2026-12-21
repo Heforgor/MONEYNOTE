@@ -5,7 +5,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
-import java.math.BigInteger
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -24,6 +23,12 @@ internal class PcLedgerApi(context: Context, private val db: LedgerDatabase = Le
         method == "POST" && path == "/api/state" -> db.withTransaction { state(JSONObject(body)) }
         method == "POST" && path == "/api/draft" -> db.withTransaction { draft(JSONObject(body)) }
         method == "POST" && path == "/api/write" -> db.withTransaction { write(JSONObject(body)) }
+        method == "POST" && path == "/api/batch" -> db.withTransaction { saveBatch(JSONObject(body)) }
+        method == "POST" && path == "/api/suggestions" -> {
+            val query = JSONObject(body).limited("query", 300)
+            val titles = if (query.isBlank()) emptyList() else LedgerSearchIndex(dao.observeTrades().first()).suggestions(query)
+            obj("titles" to array(titles))
+        }
         else -> throw PcProblem(404, "지원하지 않는 요청입니다.")
     }
 
@@ -45,11 +50,26 @@ internal class PcLedgerApi(context: Context, private val db: LedgerDatabase = Le
         val category = input.optional("category")
         val kind = input.optional("kind")?.let(TradeKind::valueOf)
         val query = input.optString("query").take(300)
-        val candidates = if (view == "search" && input.optBoolean("all")) state.trades else monthTrades
-        val matched = if (view == "search") LedgerSearchIndex(candidates).results(query).filter {
-            (asset == null || assetMatches(it, setOf(asset))) &&
-                (category == null || categoryMatches(it, setOf(category), parent)) &&
-                (kind == null || it.kind == kind)
+        val matched = if (view == "search") {
+            val start = input.optional("start")?.let { LocalDate.parse(it).toEpochDay() }
+            val end = input.optional("end")?.let { LocalDate.parse(it).toEpochDay() }
+            val low = input.optional("low")?.let { requireNotNull(it.toLongOrNull()) }
+            val high = input.optional("high")?.let { requireNotNull(it.toLongOrNull()) }
+            require(start == null || end == null || start <= end)
+            require(low == null || low >= 0)
+            require(high == null || high >= (low ?: 0))
+            val tag = input.optional("tag")
+            val tagMatches = if (tag == null) null else dao.observeTradeTags().first()
+                .filter { it.tagId == tag }.mapTo(hashSetOf(), TradeTag::tradeId)
+            val candidates = if (input.optBoolean("all") || start != null || end != null) state.trades else monthTrades
+            LedgerSearchIndex(candidates).results(query).filter {
+                val magnitude = kotlin.math.abs(it.amount)
+                (asset == null || assetMatches(it, setOf(asset))) &&
+                    (category == null || categoryMatches(it, setOf(category), parent)) &&
+                    (kind == null || it.kind == kind) && (start == null || it.day >= start) &&
+                    (end == null || it.day <= end) && (low == null || magnitude >= low) &&
+                    (high == null || magnitude <= high) && (tagMatches == null || it.id in tagMatches)
+            }
         } else if (view == "daily" && input.optional("day") != null) {
             val day = LocalDate.parse(input.getString("day")).toEpochDay()
             monthTrades.filter { it.day == day }
@@ -65,7 +85,7 @@ internal class PcLedgerApi(context: Context, private val db: LedgerDatabase = Le
                 obj("id" to it.id, "name" to it.name, "kind" to it.kind.name)
             }),
             "categories" to array(state.categories.map {
-                obj("id" to it.id, "name" to it.name, "icon" to it.icon, "kind" to it.kind.name, "active" to
+                obj("id" to it.id, "name" to it.name, "icon" to it.icon, "parentId" to it.parentId, "kind" to it.kind.name, "active" to
                     (it.selectable(categories[it.parentId]) && (it.parentId == null || state.showSubcategories(it.kind))))
             }),
             "tags" to array(state.tags.map { obj("id" to it.id, "name" to it.name, "active" to it.active) }),
@@ -100,26 +120,104 @@ internal class PcLedgerApi(context: Context, private val db: LedgerDatabase = Le
             "calendar" -> result.put("points", array(monthTrades.groupBy(Trade::day).map { (day, trades) ->
                 totalJson(totals(trades)).put("key", LocalDate.ofEpochDay(day).toString())
             }))
-            "stats" -> {
-                val groups = monthTrades.filter { it.kind != TradeKind.TRANSFER }
-                    .groupBy { it.kind to (parent[it.categoryId] ?: it.categoryId) }
-                result.put("points", array(groups.map { (group, entries) ->
-                    obj("kind" to group.first.name, "name" to (categories[group.second]?.name ?: "분류 없음"),
-                        "amount" to entries.fold(BigInteger.ZERO) { sum, trade -> sum + trade.amount.toBigInteger() }.toString())
-                }))
-            }
-            "daily", "search" -> {
-                val offset = input.optInt("offset", 0).coerceAtLeast(0)
-                result.put("count", matched.size)
-                result.put("trades", array(matched.drop(offset).take(100).map {
-                    obj("id" to it.id, "day" to LocalDate.ofEpochDay(it.day).toString(),
-                        "time" to LocalTime.ofSecondOfDay(it.minute * 60L).toString(), "kind" to it.kind.name,
-                        "assetId" to it.assetId, "destinationId" to it.destinationId, "categoryId" to it.categoryId,
-                        "amount" to it.amount.toString(), "title" to it.title, "linkedFee" to (it.transferId != null))
-                }))
-            }
+            "stats" -> statistics(input, month, state, result)
+            "daily", "search" -> tradePage(result, input, matched)
         }
         return result
+    }
+
+    private fun tradePage(result: JSONObject, input: JSONObject, trades: List<Trade>) {
+        val lastPage = ((trades.size - 1).coerceAtLeast(0) / 100) * 100
+        val offset = input.optInt("offset", 0).coerceIn(0, lastPage)
+        val page = trades.drop(offset).take(100)
+        val dates = page.mapTo(hashSetOf(), Trade::day)
+        result.put("offset", offset)
+        result.put("count", trades.size)
+        result.put("days", array(trades.filter { it.day in dates }.groupBy(Trade::day).map { (day, entries) ->
+            totalJson(totals(entries)).put("key", LocalDate.ofEpochDay(day).toString())
+        }))
+        result.put("trades", array(page.map {
+            obj("id" to it.id, "day" to LocalDate.ofEpochDay(it.day).toString(),
+                "time" to LocalTime.ofSecondOfDay(it.minute * 60L).toString(), "kind" to it.kind.name,
+                "assetId" to it.assetId, "destinationId" to it.destinationId, "categoryId" to it.categoryId,
+                "amount" to it.amount.toString(), "title" to it.title, "linkedFee" to (it.transferId != null))
+        }))
+    }
+
+    private fun statistics(input: JSONObject, month: YearMonth, state: LedgerSnapshot, result: JSONObject) {
+        val period = StatisticsPeriod.valueOf(input.optString("statsPeriod", StatisticsPeriod.MONTH.name))
+        val first = input.optional("statsStart")?.let(LocalDate::parse)
+        val last = input.optional("statsEnd")?.let(LocalDate::parse)
+        if (period == StatisticsPeriod.CUSTOM) require(first != null && last != null && first <= last)
+        val query = StatisticsRange(period, month.atDay(1), first, last)
+        val index = StatisticsIndex(state.trades, state.categories)
+        val current = index.summary(query.range)
+        result.put("summary", totalJson(current.total))
+        result.put("range", obj("first" to query.range.first.toString(), "last" to query.range.last.toString()))
+        result.put("series", array(query.chartPeriods().mapNotNull { (label, range) ->
+            val effective = if (period == StatisticsPeriod.CUSTOM) {
+                val start = maxOf(range.first, query.range.first)
+                val end = minOf(range.last, query.range.last)
+                if (end < start) return@mapNotNull null
+                LedgerDateRange(start, end)
+            } else range
+            totalJson(totals(state.trades.filter { it.day in effective })).put("label", label)
+                .put("first", effective.first.toString()).put("last", effective.last.toString())
+        }))
+        val sets = listOf(TradeKind.INCOME to current.income, TradeKind.EXPENSE to current.expense)
+        result.put("groupsByKind", obj(*sets.map { (kind, groups) ->
+            val total = if (kind == TradeKind.INCOME) current.total.income else current.total.expense
+            val canDraw = statisticsPiePossible(groups)
+            kind.name to obj("pie" to canDraw, "items" to array(groups.map {
+                obj("key" to it.key, "name" to it.name, "icon" to it.icon, "amount" to it.amount.toString(),
+                    "percent" to if (canDraw) statisticsPercent(it.amount, total, 1)?.toPlainString() else null)
+            }))
+        }.toTypedArray()))
+        val key = input.optional("statsGroup")
+        if (key != null) {
+            val kind = TradeKind.valueOf(input.getString("statsKind"))
+            require(kind != TradeKind.TRANSFER)
+            val detail = index.detail(query, kind, key, STATS_ALL, false)
+            tradePage(result, input, detail.trades)
+        }
+    }
+
+    private suspend fun saveBatch(input: JSONObject): JSONObject {
+        val rows = input.getJSONArray("rows")
+        require(rows.length() in 1..50)
+        val drafts = List(rows.length()) { index ->
+            try {
+                val row = rows.getJSONObject(index)
+                val id = row.getString("id")
+                newId(id)
+                val kind = TradeKind.valueOf(row.getString("kind"))
+                val amount = requireNotNull(parseTradeAmount(row.getString("amount"), kind)) { "금액을 확인하세요." }
+                val time = LocalTime.parse(row.getString("time")).withSecond(0).withNano(0)
+                TradeDraft(id = id, kind = kind, day = LocalDate.parse(row.getString("day")), time = time,
+                    amount = amount.toString(), assetId = row.optional("assetId"),
+                    categoryId = if (kind == TradeKind.TRANSFER) null else row.optional("categoryId"),
+                    destinationId = if (kind == TradeKind.TRANSFER) row.optional("destinationId") else null,
+                    title = row.limited("title", 300).trim(), memo = row.limited("memo", 4_000))
+            } catch (_: Exception) {
+                throw PcProblem(400, "${index + 1}행의 날짜, 유형, 금액 또는 입력 길이를 확인하세요.")
+            }
+        }
+        require(drafts.map(TradeDraft::id).distinct().size == drafts.size)
+        val stored = drafts.map { dao.trade(it.id) }
+        if (stored.any { it != null }) {
+            val same = stored.all { it != null && it.transferId == null } && drafts.all { row ->
+                repository.load(row.id).copy(revision = null) == row
+            }
+            if (!same) throw PcProblem(409, "이미 저장되었거나 변경된 행이 있습니다. 등록 내역을 확인하세요.")
+            return obj("count" to drafts.size, "alreadySaved" to true)
+        }
+        try {
+            repository.saveBatch(drafts)
+        } catch (failure: TradeInputException) {
+            val row = drafts.indexOfFirst { it.id == failure.draftId } + 1
+            throw PcProblem(400, "${row}행. ${failure.message}")
+        }
+        return obj("count" to drafts.size, "alreadySaved" to false)
     }
 
     private suspend fun draft(input: JSONObject): JSONObject {

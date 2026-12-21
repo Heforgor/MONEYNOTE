@@ -38,6 +38,16 @@ AGENTS.md의 지침을 준수하고 DEVELOPMENT_STATUS.md에서 현재 상태를
 
 Android Studio에서 Debug 실행 전 기기 선택기가 에뮬레이터를 가리키는지 확인한다. 실제 휴대폰에서는 [출시 가이드의 로컬 후보 빌드](RELEASE_GUIDE.md#빌드와-게시)에서 `-Publish` 없이 생성한 정식 서명 APK만 테스트한다. 설치된 앱과 후보의 패키지명 및 서명 인증서를 확인하고, 불일치하면 설치를 중단한다.
 
+### PC 가계부 로컬 웹 미리보기
+
+프로젝트 루트의 PowerShell에서 실행한다.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\pc-preview.ps1
+```
+
+브라우저에서 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)를 연다. 정식 앱의 PC 화면 파일을 그대로 사용하며, 로그인 없이 가상 거래로 일일·달력·통계와 거래 입력을 확인할 수 있다. 휴대폰 연결이나 APK 빌드는 필요 없다. 입력 내역은 미리보기 서버의 메모리에만 남고, `Ctrl+C`로 종료하면 초기화된다. 포트가 사용 중이면 `-Port 8766`을 추가하고 접속 주소의 포트도 바꾼다.
+
 ## 3. Terminal 직접 출시 (기본, Codex 불필요)
 Android Studio `Alt + F12`, 프로젝트 루트 PowerShell에서 실행한다.
 
