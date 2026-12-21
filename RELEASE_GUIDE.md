@@ -57,7 +57,11 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\release.ps1 -Ver
 4. 실제 검증을 마친 뒤 정확한 `v1.0.0`을 터미널에 입력한다. 스크립트가 원격 태그를 만들고 APK와 해시를 초안에 업로드한 뒤 정식 릴리스로 전환한다. 다음 버전에는 `-Version`을 생략할 수 있다. 게시 절차는 [GitHub CLI 릴리스 문서](https://cli.github.com/manual/gh_release_create)를 참고한다.
 5. [MONEYNOTE 저장소 URL](https://github.com/heforgor/MONEYNOTE)을 Obtainium에 추가한다. GitHub에서 해당 저장소와 Release APK를 읽을 수 있어야 하며, 공개 배포를 위해 저장소 설정을 자동 변경하지 않는다. [Obtainium](https://github.com/ImranR98/Obtainium)
 
-## 디버그판에서 처음 전환할 때
+## 실기기 테스트와 기존 디버그판
+
+Debug 빌드는 에뮬레이터에서 실행한다. 실제 휴대폰 테스트에는 `-Publish` 없이 `release.ps1`로 생성한, 기존 출시 키로 서명된 `com.heforgor.moneynote` 후보 APK를 사용한다. 설치 전에 휴대폰에 설치된 앱과 후보 APK의 패키지명 및 서명 인증서 SHA-256을 확인한다. 서명이 다르면 설치를 중단하고, 원인 확인 중에는 기존 앱과 데이터를 그대로 둔다.
+
+### 별도 승인을 받아 기존 디버그판을 전환할 때
 
 디버그 APK와 정식 APK는 동일 패키지를 쓰지만 서명 키가 달라 덮어쓸 수 없다. 기존 앱에서 SQLite 백업을 내보내고 별도 위치에서 손상 여부와 복원 가능성을 확인한 후에만 디버그판 제거를 검토한다. 제거하면 앱 내부 데이터는 삭제된다. 백업에 포함되지 않는 설정은 별도로 기록한다. 정식판 설치 후 기존 백업을 복원해 거래·자산·잔액·첨부와 설정을 확인한다. 이후에는 동일 Release 키와 높은 versionCode로 덮어쓴다.
 

@@ -34,6 +34,10 @@ AGENTS.md의 지침을 준수하고 DEVELOPMENT_STATUS.md에서 현재 상태를
 3. 푸시 후 [GitHub Actions](https://github.com/Heforgor/MONEYNOTE/actions)에서 해당 커밋의 최신 Android CI를 열고 `build-and-test`와 `release-smoke-test` 결과를 확인한다. 실패 시 해당 로그를 위 Codex 오류 수정 명령으로 전달하고 수정 후 다시 커밋·푸시한다.
 일반 저장은 버전 변경·Release APK 빌드·태그 생성·정식 게시와 별개다. 커밋 메시지는 변경 설명이며 명령어가 아니다. 개인 데이터·키·토큰·무관한 변경 포함 금지. Codex 추론 수준은 단순 커밋 Low, 오류 수정은 난도에 따라 Low~Medium 이상.
 
+### 에뮬레이터와 실기기 테스트
+
+Android Studio에서 Debug 실행 전 기기 선택기가 에뮬레이터를 가리키는지 확인한다. 실제 휴대폰에서는 [출시 가이드의 로컬 후보 빌드](RELEASE_GUIDE.md#빌드와-게시)에서 `-Publish` 없이 생성한 정식 서명 APK만 테스트한다. 설치된 앱과 후보의 패키지명 및 서명 인증서를 확인하고, 불일치하면 설치를 중단한다.
+
 ## 3. Terminal 직접 출시 (기본, Codex 불필요)
 Android Studio `Alt + F12`, 프로젝트 루트 PowerShell에서 실행한다.
 
