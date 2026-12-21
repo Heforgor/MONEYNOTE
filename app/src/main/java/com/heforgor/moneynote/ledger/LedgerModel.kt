@@ -40,6 +40,7 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     private val repository = LedgerRepository(database) { subcategoryModes[it] ?: true }
     private val backups = LedgerBackupStore(application, database)
     private val assetStore = AssetStore(database)
+    val pcLedger get() = PcLedgerForeground.server(getApplication<Application>())
     var pendingRestore by mutableStateOf<RestorePlan?>(null)
         private set
     var restoredData by mutableStateOf<RestoreSummary?>(null)
@@ -298,8 +299,11 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
         else TradeDraft(assetId = asset.id))
     }
 
-    fun saveAssetInfo(asset: Asset, profile: AssetProfile, group: AssetGroup, target: Long?, done: () -> Unit) = runAction {
-        assetStore.saveInfo(asset, profile, group, target, java.time.LocalDateTime.now())
+    fun saveAssetInfo(
+        asset: Asset, profile: AssetProfile, group: AssetGroup, target: Long?, expected: String?,
+        balanceBeforeEdit: String?, done: () -> Unit
+    ) = runAction {
+        assetStore.saveInfo(asset, profile, group, target, java.time.LocalDateTime.now(), expected, balanceBeforeEdit)
         done()
     }
 
@@ -332,13 +336,19 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
         memoDraft = existing ?: DayMemo(ledgerId(), day.toEpochDay(), "", "", MemoColor.DEFAULT, false, 0L, 0L)
     }
 
-    fun saveBudget(budget: Budget, onSaved: () -> Unit) = runAction {
-        repository.saveBudget(budget)
+    fun saveBudget(budget: Budget, original: Budget?, onSaved: () -> Unit) = runAction {
+        database.withTransaction {
+            require(repository.dao.budget(budget.id) == original) { "예산이 변경되었습니다. 다시 열어 주세요." }
+            repository.saveBudget(budget)
+        }
         onSaved()
     }
 
-    fun deleteBudget(id: String, onDeleted: () -> Unit) = runAction {
-        repository.deleteBudget(id)
+    fun deleteBudget(original: Budget, onDeleted: () -> Unit) = runAction {
+        database.withTransaction {
+            require(repository.dao.budget(original.id) == original) { "예산이 변경되었습니다. 다시 열어 주세요." }
+            repository.deleteBudget(original.id)
+        }
         onDeleted()
     }
 
@@ -363,7 +373,10 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
             return
         }
         runAction {
-            repository.saveMemo(memo)
+            database.withTransaction {
+                require(repository.dao.memo(memo.id) == originalMemo) { "메모가 변경되었습니다. 다시 열어 주세요." }
+                repository.saveMemo(memo)
+            }
             finishMemo()
         }
     }
@@ -371,7 +384,10 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     fun deleteMemo() {
         val saved = originalMemo ?: return
         runAction {
-            repository.deleteMemo(saved.id)
+            database.withTransaction {
+                require(repository.dao.memo(saved.id) == saved) { "메모가 변경되었습니다. 다시 열어 주세요." }
+                repository.deleteMemo(saved.id)
+            }
             finishMemo()
         }
     }

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MONEYNOTE PC 가계부</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main id="pairing" class="pairing" hidden>
+    <form id="pair-form" class="pair-box">
+      <div class="brand"><span>₩</span> MONEYNOTE</div>
+      <h1>PC 가계부 연결</h1>
+      <p>휴대폰에 표시된 일회용 인증번호를 입력하세요.</p>
+      <label for="pin">인증번호</label>
+      <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" required>
+      <button class="primary" type="submit">연결</button>
+      <p id="pair-error" class="error" role="alert"></p>
+      <p class="muted">신뢰할 수 있는 로컬 네트워크에서만 연결하세요.</p>
+    </form>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span>₩</span> MONEYNOTE</div>
+      <nav id="nav" aria-label="가계부 메뉴"></nav>
+      <div class="connection"><i></i> 휴대폰 연결 중</div>
+    </aside>
+    <main class="content">
+      <header class="toolbar">
+        <h1 id="title">일일</h1>
+        <div class="period" id="period">
+          <button id="previous" type="button" aria-label="이전 기간">‹</button>
+          <label class="sr-only" for="month">조회 월</label><input type="month" id="month">
+          <button id="next" type="button" aria-label="다음 기간">›</button>
+        </div>
+        <button id="refresh" type="button">새로고침</button>
+        <button id="add" class="primary" type="button">＋ 거래 추가</button>
+      </header>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div id="view"></div>
+    </main>
+    <aside class="inspector" id="inspector" aria-label="상세 및 입력">
+      <div class="inspector-head"><h2 id="detail-title">거래 상세</h2><button id="close-detail" aria-label="상세 닫기" type="button" hidden>×</button></div>
+      <div id="detail"><p class="muted">거래를 선택하거나 새 거래를 추가하세요.</p></div>
+    </aside>
+  </div>
+</body>
+</html>

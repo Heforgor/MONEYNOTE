@@ -71,6 +71,7 @@ function Assert-ApkAssets([string]$Apk) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Apk)
     try {
         $allowed = @('assets/licenses/pretendard/LICENSE.txt','assets/dexopt/baseline.prof','assets/dexopt/baseline.profm')
+        $allowed += @('assets/pc/index.html','assets/pc/style.css','assets/pc/app.js')
         $extra = @($zip.Entries | Where-Object {
             $_.FullName -match '(?i)\.(sqlite3?|db|jks|keystore|p12|pfx|pem|key)(?:$|[-.])' -or
             ($_.FullName -match '^(assets/|res/raw[^/]*/)' -and $_.Name -and $_.FullName -notin $allowed)

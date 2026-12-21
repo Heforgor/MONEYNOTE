@@ -86,7 +86,7 @@ private enum class Section(val label: String, val icon: Glyph) {
     More("더보기", Glyph.More)
 }
 
-private enum class LedgerTool { Inbox, MessageSettings, MoreMessageSettings, FinancialApps, Favorites, Search, Filter }
+private enum class LedgerTool { Inbox, MessageSettings, MoreMessageSettings, FinancialApps, Favorites, Search, Filter, Pc }
 
 private enum class LedgerTab(val label: String) {
     Daily("일일"), Calendar("달력"), Yearly("월별"), Settlement("결산"), Memo("메모")
@@ -244,6 +244,7 @@ private fun MainSections(
                     LedgerTool.Favorites -> FavoriteTradesScreen(ledger) { onTool(null) }
                     LedgerTool.Search -> LedgerSearchScreen(ledger) { onTool(null) }
                     LedgerTool.Filter -> LedgerFilterScreen(ledger, selectedMonth) { onTool(null) }
+                    LedgerTool.Pc -> PcLedgerScreen(ledger.pcLedger) { onTool(null) }
                 }
             } else when (section) {
                 Section.Ledger -> LedgerScreen(
@@ -258,7 +259,8 @@ private fun MainSections(
                     versionName, if (ledger?.ready == true) ({ backupOpen = true }) else null,
                     if (ledger?.ready == true) ({ categoriesOpen = true }) else null,
                     if (ledger?.ready == true) ({ settingsOpen = true }) else null,
-                    if (ledger?.ready == true) ({ onTool(LedgerTool.MoreMessageSettings) }) else null
+                    if (ledger?.ready == true) ({ onTool(LedgerTool.MoreMessageSettings) }) else null,
+                    if (ledger?.ready == true) ({ onTool(LedgerTool.Pc) }) else null
                 )
             }
         }
@@ -458,7 +460,7 @@ internal fun LedgerQuickActions(model: LedgerModel?) {
 @Composable
 private fun MoreScreen(
     versionName: String, onBackup: (() -> Unit)?, onCategories: (() -> Unit)?, onSettings: (() -> Unit)?,
-    onMessages: (() -> Unit)?
+    onMessages: (() -> Unit)?, onPc: (() -> Unit)?
 ) {
     val colors = MaterialTheme.colorScheme
     val shortcuts = listOf(
@@ -478,7 +480,7 @@ private fun MoreScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MoreDestination("로그인 및 동기화", "Google Drive 연동", Glyph.Account, roseIcon = true)
-            MoreDestination("PC 가계부", "컴퓨터에서 가계부 이용하기", Glyph.Desktop, roseIcon = false)
+            MoreDestination("PC 가계부", "컴퓨터에서 가계부 이용하기", Glyph.Desktop, roseIcon = false, onClick = onPc)
             Text(
                 "가계부 관리", Modifier.padding(start = 2.dp, top = 4.dp),
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge
@@ -505,11 +507,12 @@ private fun MoreScreen(
 }
 
 @Composable
-private fun MoreDestination(title: String, description: String, icon: Glyph, roseIcon: Boolean) {
+private fun MoreDestination(title: String, description: String, icon: Glyph, roseIcon: Boolean, onClick: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().background(colors.surface, PanelShape)
-            .semantics { disabled() }.padding(horizontal = 14.dp, vertical = 12.dp),
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics { disabled() })
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

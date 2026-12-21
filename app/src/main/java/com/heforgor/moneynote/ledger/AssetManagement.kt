@@ -40,6 +40,8 @@ internal fun AssetInfoEditor(
     val settings = snapshot.assetSettings
     val id = rememberSaveable(asset?.id) { asset?.id ?: ledgerId() }
     val original = settings.profile(id)
+    val editVersion by rememberSaveable(id) { mutableStateOf(asset?.let { assetEditToken(it, original) }) }
+    var balanceBeforeEdit by rememberSaveable(id) { mutableStateOf<String?>(null) }
     val groups = settings.groupsIncludingDefaults().filter { !it.deleted && (asset == null || it.kind == asset.kind) }
     var groupId by rememberSaveable(id) { mutableStateOf(asset?.let(settings::groupFor)) }
     val group = groups.firstOrNull { it.id == groupId }
@@ -84,6 +86,7 @@ internal fun AssetInfoEditor(
             AssetPanel.PAYMENT -> payment.toBigInteger()
             AssetPanel.ACCOUNT -> return
         }
+        if (next == AssetPanel.BALANCE && target == null) balanceBeforeEdit = current.toString()
         raw = amount.abs().toString()
         negative = amount.signum() < 0
         panel = next
@@ -138,7 +141,7 @@ internal fun AssetInfoEditor(
                     ?: Asset(id, chosen.kind, name.trim(), 0, (snapshot.assets.maxOfOrNull { it.orderIndex } ?: -1) + 1, active)
                 model.saveAssetInfo(info, original.copy(memo = memo, includeInTotal = include, paymentAssetId = account,
                     phone = phone, smsKeyword = keyword, app = app, closingDay = if (card) closing else original.closingDay,
-                    paymentDay = if (card) payment else original.paymentDay), chosen, target) {
+                    paymentDay = if (card) payment else original.paymentDay), chosen, target, editVersion, balanceBeforeEdit) {
                     if (onCreated != null && asset == null) onCreated(info.id) else onBack()
                 }
             }, Modifier.fillMaxWidth().padding(EntryGutter), enabled = group != null && name.isNotBlank() && !model.busy,

@@ -112,7 +112,7 @@ internal fun BudgetScreen(model: LedgerModel, navigation: @Composable () -> Unit
     deleting?.let { entry ->
         ConfirmAction("예산을 삭제할까요?", "선택한 반복 예산을 삭제합니다.",
             { deleting = null }, "삭제") {
-            model.deleteBudget(entry.id) { deleting = null }
+            model.deleteBudget(entry) { deleting = null }
         }
         if (model.error != null) LaunchedEffect(model.error) { deleting = null }
     }
@@ -130,6 +130,8 @@ private fun budgetCategoryName(category: Category, categories: List<Category>): 
 @Composable
 private fun BudgetEditor(model: LedgerModel, current: Budget?, onBack: () -> Unit) {
     val id = rememberSaveable { current?.id ?: ledgerId() }
+    val previousCategory by rememberSaveable { mutableStateOf(current?.categoryId) }
+    val previousAmount by rememberSaveable { mutableStateOf(current?.amount) }
     var categoryId by rememberSaveable { mutableStateOf(current?.categoryId) }
     var amount by rememberSaveable { mutableStateOf(current?.amount?.toString().orEmpty()) }
     var panel by rememberSaveable { mutableStateOf(BudgetPanel.NONE) }
@@ -180,7 +182,7 @@ private fun BudgetEditor(model: LedgerModel, current: Budget?, onBack: () -> Uni
                             model.showError("예산 금액을 입력하세요.")
                             panel = BudgetPanel.AMOUNT
                         } else {
-                            model.saveBudget(Budget(id, categoryId, value)) { onBack() }
+                            model.saveBudget(Budget(id, categoryId, value), previousAmount?.let { Budget(id, previousCategory, it) }) { onBack() }
                         }
                     }, enabled = !model.busy,
                     modifier = Modifier.fillMaxWidth().padding(EntryGutter), emphasized = true

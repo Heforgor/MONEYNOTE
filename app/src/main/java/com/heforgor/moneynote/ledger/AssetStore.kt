@@ -3,18 +3,28 @@ package com.heforgor.moneynote.ledger
 import androidx.room.withTransaction
 import java.time.LocalDateTime
 
+internal fun assetEditToken(asset: Asset, profile: AssetProfile): String =
+    listOf(asset.id, asset.name, asset.kind, asset.openingBalance, asset.orderIndex, asset.active,
+        profile.groupId, profile.memo, profile.includeInTotal, profile.deleted, profile.openedDay, profile.paymentAssetId,
+        profile.phone, profile.smsKeyword, profile.app, profile.closingDay, profile.paymentDay, profile.mode, profile.goal)
+        .let { fields ->
+            pcRecordStamp(org.json.JSONArray().apply { fields.forEach { put(it?.toString()) } })
+        }
+
 internal class AssetStore(private val db: LedgerDatabase) {
     private val assets = db.assetData()
     private val ledger = db.ledger()
 
     suspend fun saveInfo(
-        info: Asset, profile: AssetProfile, group: AssetGroup, target: Long?, now: LocalDateTime
+        info: Asset, profile: AssetProfile, group: AssetGroup, target: Long?, now: LocalDateTime,
+        expected: String? = null, balanceBeforeEdit: String? = null
     ) = db.withTransaction {
         require(info.name.isNotBlank() && profile.assetId == info.id) { "자산 이름을 입력하세요." }
         require(target == null || target in -MAX_AMOUNT..MAX_AMOUNT) { "잔액 범위를 확인하세요." }
         val old = ledger.asset(info.id)
         require(old == null || old.kind == info.kind) { "기존 자산의 계산 유형은 변경할 수 없습니다." }
         val current = assets.profile(info.id) ?: AssetProfile(info.id)
+        require(expected == null || (old != null && assetEditToken(old, current) == expected)) { "자산이 변경되었습니다. 다시 열어 주세요." }
         require(!current.deleted) { "삭제된 자산을 먼저 복구하세요." }
         val storedGroup = assets.group(group.id) ?: defaultAssetGroups.firstOrNull { it.id == group.id }
         require(storedGroup?.kind == info.kind && !storedGroup.deleted) { "같은 유형의 활성 그룹을 선택하세요." }
@@ -30,6 +40,7 @@ internal class AssetStore(private val db: LedgerDatabase) {
             val adjustments = assets.adjustmentsFor(info.id).filter { it.day <= day }
             val before = balance(old, ledger.assetTrades(info.id).filter { it.day <= day }) +
                 adjustments.fold(java.math.BigInteger.ZERO) { sum, entry -> sum + entry.delta.toBigInteger() }
+            require(balanceBeforeEdit == null || balanceBeforeEdit == before.toString()) { "잔액이 변경되었습니다. 다시 확인해 주세요." }
             val delta = (target.toBigInteger() - before).longValueExact()
             if (delta != 0L) assets.addAdjustment(AssetAdjustment(
                 ledgerId(), info.id, day, now.toLocalTime().toSecondOfDay() / 60, delta
