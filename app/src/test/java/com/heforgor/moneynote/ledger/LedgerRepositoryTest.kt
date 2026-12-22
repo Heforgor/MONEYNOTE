@@ -58,6 +58,55 @@ class LedgerRepositoryTest {
         assertNotEquals(stored.id, favorite.id)
     }
 
+    @Test fun liveCollectionSavesUnitlessWithdrawalAndReviewsPossibleDuplicateAndIncompleteMessages() = runBlocking {
+        val application = RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.RECEIVE_SMS)
+        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(context, LedgerNotificationListener::class.java).flattenToString())
+        val wallet = "com.samsung.android.spay"
+        MessageSettings(context).preferences.edit().clear().putBoolean("sms", true)
+            .putBoolean("auto", true).putStringSet("enabledApps", setOf(wallet)).apply()
+        assertTrue(context.hasListenerAccess())
+        db.assetData().putProfile(AssetProfile(bank, phone = "12345678", smsKeyword = "123456**789", app = wallet))
+        db.assetData().putProfile(AssetProfile(card, smsKeyword = "654321**123"))
+        repository.save(expense(bank, 100).copy(title = "우아한 형제들!"))
+        val occurred = java.time.LocalDate.of(2026, 12, 19).atTime(19, 29)
+        val now = occurred.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val collection = MessageCollection(context, db)
+        val sms = "[Web발신]\n[KB]12/19 19:29\n123456**789\n우아한형제들\n출금\n33,900\n잔액-4,885,645"
+        assertTrue(collection.collect("sms", "1234-5678", now, sms, live = true))
+        assertFalse(collection.collect("sms", "12345678", now + 2, sms, live = true, sourceTimestamp = now))
+        val stored = repository.dao.observeTrades().first().single { it.amount == 33900L }
+        assertEquals(bank, stored.assetId)
+        assertEquals("default-EXPENSE-0", stored.categoryId)
+        assertEquals(occurred.toLocalDate().toEpochDay(), stored.day)
+        assertTrue(db.tools().observeMessages().first().isEmpty())
+
+        val payment = "삼성 월렛 승인 33,900원\n12/19 19:29\n123456**789\n가맹점: 우아한 형제들"
+        assertTrue(collection.collect("app", wallet, now + 3, payment, live = true))
+        val duplicate = db.tools().observeMessages().first().single()
+        assertTrue(collection.reviewReason(duplicate, analyzeMessage(payment, now, emptyList(), wallet)).contains("비슷한 거래"))
+        assertTrue(collection.collect("sms", "12345678", now + 4,
+            sms.replace("33,900", "11,000"), live = false))
+        assertTrue(collection.collect("sms", "12345678", now + 5, sms.replace("33,900\n", ""), live = true))
+        assertEquals(3, db.tools().observeMessages().first().size)
+        assertEquals(2, repository.dao.observeTrades().first().size)
+
+        val transfer = "[KB]12/19 19:29\n본인 계좌 이체 완료\n출금계좌: 123456**789\n입금계좌: 654321**123\n이체금액 7,000원"
+        assertTrue(collection.collect("sms", "12345678", now + 6, transfer, live = true))
+        assertTrue(collection.collect("app", wallet, now + 7, transfer, live = true))
+        val savedTransfer = repository.dao.observeTrades().first().single { it.kind == TradeKind.TRANSFER }
+        assertEquals(bank, savedTransfer.assetId)
+        assertEquals(card, savedTransfer.destinationId)
+        assertEquals(7000L, savedTransfer.amount)
+        assertEquals(4, db.tools().observeMessages().first().size)
+
+        MessageSettings(context).preferences.edit().putBoolean("auto", false).apply()
+        assertTrue(collection.collect("app", wallet, now + 8, payment.replace("33,900", "9,000"), live = true))
+        assertEquals(5, db.tools().observeMessages().first().size)
+        assertEquals(3, repository.dao.observeTrades().first().size)
+    }
+
     @Test fun creditCardPaymentChangesBalancesWithoutCountingExpenseAgain() = runBlocking {
         repository.save(expense(card, 500))
         val payment = TradeDraft(kind = TradeKind.TRANSFER, amount = "350",

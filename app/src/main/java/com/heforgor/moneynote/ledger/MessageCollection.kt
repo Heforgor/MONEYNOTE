@@ -15,6 +15,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,7 +63,7 @@ internal class MessageSettings(context: Context) {
     fun setRules(key: String, rules: List<MessageRule>) {
         val values = JSONArray()
         rules.forEach { values.put(JSONObject().put("value", it.value).put("memo", it.memo)) }
-        preferences.edit().putString(key, values.toString()).apply()
+        preferences.edit { putString(key, values.toString()) }
     }
 }
 
@@ -74,8 +76,10 @@ internal fun Context.hasListenerAccess(): Boolean =
 private val collectionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 
-internal class MessageCollection(private val context: Context) {
-    private val database = LedgerDatabase.open(context)
+internal class MessageCollection(
+    private val context: Context,
+    private val database: LedgerDatabase = LedgerDatabase.open(context)
+) {
     private val settings = MessageSettings(context)
     private val repository = LedgerRepository(database) { kind ->
         CategoryPreferences(context).read()[kind] ?: true
@@ -89,39 +93,92 @@ internal class MessageCollection(private val context: Context) {
         if (channel == "app" && (!context.hasListenerAccess() || sender !in settings.enabledApps)) return false
         if (blocksMessage(raw, if (channel == "sms") sender else "",
                 settings.rules("phones").map(MessageRule::value), settings.rules("phrases").map(MessageRule::value))) return false
-        val parsed = analyzeMessage(raw, receivedAt, settings.removals) ?: return false
-        if (parsed.institution == null && parsed.occurredAt == null &&
-            !Regex("승인금액|취소금액|이체완료|입금완료|출금완료").containsMatchIn(raw)) return false
-        val occurred = parsed.occurredAt
-        val strongKey = crossSourceMessageId(raw, parsed)
-        val id = strongKey ?: messageFingerprint(channel, if (channel == "sms") normalizePhone(sender).ifBlank { sender } else sender,
+        val parsed = analyzeMessage(raw, receivedAt, settings.removals, sender.takeIf { channel == "app" })
+            ?: return false
+        val sourceId = messageFingerprint(channel, if (channel == "sms") normalizePhone(sender).ifBlank { sender } else sender,
             sourceTimestamp, raw)
+        val id = crossSourceMessageId(raw, parsed).takeUnless { parsed.kind == TradeKind.TRANSFER } ?: sourceId
         val message = LedgerMessage(id, channel, sender, receivedAt, raw)
-        if (database.tools().insertMessage(message) == -1L) return false
-        val autoSaved = if (live && settings.autoEntry && strongKey != null &&
-            occurred != null && parsed.amount != null && parsed.kind != TradeKind.TRANSFER) {
-            val dao = database.ledger()
-            val profiles = database.assetData().profileList().associateBy(AssetProfile::assetId)
-            val asset = linkedMessageAsset(message, dao.assetList(), AssetSettings(profiles = profiles))
-            val known = if (parsed.title.isBlank()) emptyList() else
-                dao.messageHistory(parsed.kind, parsed.title).mapNotNull(Trade::categoryId).distinct()
-            val item = known.singleOrNull()?.let { dao.category(it) }
-            val parent = item?.parentId?.let { dao.category(it) }
-            val category = item?.takeIf { it.selectable(parent) &&
-                (it.parentId == null || CategoryPreferences(context).read()[it.kind] != false)
-            }?.id
-            if (asset == null || category == null) false
-            else try {
-                repository.saveMessage(id, TradeDraft(kind = parsed.kind, day = occurred.toLocalDate(),
-                    time = occurred.toLocalTime(), amount = parsed.amount.toString(), assetId = asset.id,
-                    categoryId = category, title = parsed.title))
+        val inserted = database.withTransaction {
+            val tools = database.tools()
+            // Re-analysis can now derive a reference from a previously collected source.
+            (id == sourceId || !tools.hasMessage(sourceId)) && tools.insertMessage(message) != -1L
+        }
+        if (!inserted) return false
+        val autoSaved = if (live && settings.autoEntry) try {
+            database.withTransaction {
+                val draft = assess(message, parsed).draft ?: return@withTransaction false
+                repository.saveMessage(id, draft)
                 true
-            } catch (_: IllegalArgumentException) {
-                false
             }
+        } catch (_: IllegalArgumentException) {
+            false
         } else false
         if (live && settings.showsNotification && !autoSaved) notifyInbox()
         return true
+    }
+
+    private data class Assessment(val reason: String, val draft: TradeDraft? = null)
+
+    suspend fun reviewReason(message: LedgerMessage, parsed: ParsedMessage?): String {
+        if (message.channel == "clipboard") return "붙여넣은 거래는 내용을 확인한 뒤 직접 저장해 주세요."
+        val current = parsed ?: return "금융 거래 정보를 분석하지 못했습니다. 원본을 확인해 주세요."
+        if (!settings.autoEntry) return "자동 입력이 꺼져 있어 저장되지 않았습니다."
+        return assess(message, current).reason
+    }
+
+    private suspend fun assess(message: LedgerMessage, parsed: ParsedMessage): Assessment {
+        val occurred = parsed.occurredAt ?: return Assessment("거래 일시를 확정하지 못했습니다.")
+        val amount = parsed.amount ?: return Assessment("거래 금액 또는 유형을 확정하지 못했습니다.")
+        val received = Instant.ofEpochMilli(message.receivedAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        if (kotlin.math.abs(java.time.temporal.ChronoUnit.HOURS.between(occurred, received)) > 24) {
+            return Assessment("수신 시각과 거래 일시의 차이가 커서 확인이 필요합니다.")
+        }
+        val dao = database.ledger()
+        val assets = dao.assetList()
+        val profiles = database.assetData().profileList().associateBy(AssetProfile::assetId)
+        val assetSettings = AssetSettings(profiles = profiles)
+        val transfer = parsed.kind == TradeKind.TRANSFER
+        val route = if (transfer) linkedTransferAssets(message, parsed, assets, assetSettings) else null
+        if (transfer && route == null) return Assessment("본인 계좌 간 이체 또는 양쪽 자산을 확인하지 못했습니다.")
+        val asset = route?.first ?: linkedMessageAsset(message, assets, assetSettings)
+            ?: return Assessment("자산 연결이 없거나 여러 자산과 일치합니다.")
+        val merchant = normalizedMerchant(parsed.title)
+        val category = if (transfer) null else {
+            if (merchant.isEmpty()) return Assessment("거래처를 확정하지 못했습니다.")
+            val id = dao.messageHistory(parsed.kind)
+                .filter { normalizedMerchant(it.title) == merchant }.mapNotNull { it.categoryId }.distinct().singleOrNull()
+                ?: return Assessment("거래 이력에서 분류를 하나로 확정하지 못했습니다.")
+            val item = dao.category(id)
+            val parent = item?.parentId?.let { dao.category(it) }
+            if (item?.selectable(parent) != true ||
+                (item.parentId != null && CategoryPreferences(context).read()[item.kind] == false)) {
+                return Assessment("사용 가능한 분류를 찾지 못했습니다.")
+            }
+            id
+        }
+        val day = occurred.toLocalDate()
+        val minute = occurred.hour * 60 + occurred.minute
+        val epochMinute = day.toEpochDay() * 1440 + minute
+        val firstDay = day.minusDays(1).toEpochDay()
+        val lastDay = day.plusDays(1).toEpochDay()
+        fun nearby(trade: Trade) = kotlin.math.abs(trade.day * 1440 + trade.minute - epochMinute) <= 2
+        val possibleDuplicate = dao.messageTradeCandidates(parsed.kind, amount, firstDay, lastDay).any { trade ->
+            nearby(trade) && if (transfer) trade.assetId == asset.id && trade.destinationId == route?.second?.id
+            else trade.assetId == asset.id || normalizedMerchant(trade.title) == merchant
+        } || when {
+            transfer -> dao.messageTradeCandidates(TradeKind.EXPENSE, amount, firstDay, lastDay)
+                .any { nearby(it) && it.assetId == asset.id } ||
+                dao.messageTradeCandidates(TradeKind.INCOME, amount, firstDay, lastDay)
+                    .any { nearby(it) && it.assetId == route?.second?.id }
+            amount > 0 -> dao.messageTradeCandidates(TradeKind.TRANSFER, amount, firstDay, lastDay)
+                .any { nearby(it) && asset.id == if (parsed.kind == TradeKind.INCOME) it.destinationId else it.assetId }
+            else -> false
+        }
+        if (possibleDuplicate) return Assessment("비슷한 거래가 이미 있습니다. 중복 여부를 확인해 주세요.")
+        return Assessment("이미 가져온 알림이거나 자동 저장이 완료되지 않았습니다. 내용을 확인해 주세요.",
+            TradeDraft(kind = parsed.kind, day = day, time = occurred.toLocalTime(), amount = amount.toString(),
+                assetId = asset.id, destinationId = route?.second?.id, categoryId = category, title = parsed.title))
     }
 
     suspend fun importSms(days: Int): Int {

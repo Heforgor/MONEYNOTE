@@ -103,6 +103,8 @@ internal enum class MemoColor { DEFAULT, ROSE, SAND, MINT, BLUE }
 )
 internal data class Budget(@PrimaryKey val id: String, val categoryId: String?, val amount: Long)
 
+internal data class MessageCategoryHistory(val title: String, val categoryId: String?)
+
 @Dao
 internal interface LedgerDao {
     @Query("SELECT * FROM trades ORDER BY day DESC, minute DESC, id")
@@ -163,8 +165,11 @@ internal interface LedgerDao {
     suspend fun assetList(): List<Asset>
     @Query("SELECT * FROM trade_tags")
     fun observeTradeTags(): Flow<List<TradeTag>>
-    @Query("SELECT * FROM trades WHERE kind = :kind AND title = :title AND categoryId IS NOT NULL")
-    suspend fun messageHistory(kind: TradeKind, title: String): List<Trade>
+    @Query("SELECT DISTINCT title, categoryId FROM trades WHERE kind = :kind AND categoryId IS NOT NULL")
+    suspend fun messageHistory(kind: TradeKind): List<MessageCategoryHistory>
+
+    @Query("SELECT * FROM trades WHERE kind = :kind AND amount = :amount AND day BETWEEN :first AND :last")
+    suspend fun messageTradeCandidates(kind: TradeKind, amount: Long, first: Long, last: Long): List<Trade>
     @Query("SELECT * FROM assets WHERE id = :id")
     suspend fun asset(id: String): Asset?
     @Query("SELECT * FROM categories WHERE id = :id")

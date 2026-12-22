@@ -9,6 +9,39 @@ class LedgerToolbarTest {
     private val day = LocalDate.of(2026, 1, 3)
     private val received = day.atTime(15, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    @Test fun identifiesKbUnitlessWithdrawalWithoutUsingAccountOrBalance() {
+        val body = "[Web발신]\n[KB]12/19 19:29\n123456**789\n우아한형제들\n출금\n33,900\n잔액-4,885,645"
+        val date = LocalDate.of(2026, 12, 19).atTime(19, 29)
+        val result = requireNotNull(analyzeMessage(body, date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), DEFAULT_REMOVALS))
+        assertEquals("KB국민은행", result.institution)
+        assertEquals(date, result.occurredAt)
+        assertEquals("우아한형제들", result.title)
+        assertEquals(33900L, result.amount)
+        assertEquals(TradeKind.EXPENSE, result.kind)
+    }
+
+    @Test fun parsesFinanceEventsAndKeepsRecognizedMessagesWithMissingDetails() {
+        fun parse(body: String, pkg: String? = null) = analyzeMessage(body, received, DEFAULT_REMOVALS, pkg)
+        val cases = listOf(
+            Triple("[우리] 01/03 13:10\n입금액 12,000", TradeKind.INCOME, 12000L),
+            Triple("토스뱅크 01/03 13:10\n송금금액 2,500", TradeKind.TRANSFER, 2500L),
+            Triple("네이버페이 결제금액 8,000원\n01/03 13:10", TradeKind.EXPENSE, 8000L),
+            Triple("카카오페이 환불금액 7,000\n01/03 13:10", TradeKind.EXPENSE, -7000L),
+            Triple("삼성 월렛 부분 취소\n취소금액 500\n01/03 13:10", TradeKind.EXPENSE, -500L),
+            Triple("[IBK] 01/03 13:10\n출금액 3,000", TradeKind.EXPENSE, 3000L),
+        )
+        for ((body, kind, amount) in cases) {
+            val parsed = requireNotNull(parse(body))
+            assertEquals(body, kind, parsed.kind)
+            assertEquals(body, amount, parsed.amount)
+        }
+        assertEquals("PAYCO", parse("01/03 13:10\n결제금액 900원", "com.nhnent.payapp")?.institution)
+        assertNotNull(parse("[KB]12/19 19:29\n123456**789\n출금"))
+        assertNull(parse("[KB]12/19 19:29\n123456**789\n출금")?.amount)
+        assertNull(parse("(광고) 네이버페이 결제금액 8,000원\n01/03 13:10"))
+        assertNull(parse("친구한테 500원 입금 부탁"))
+    }
+
     @Test fun identifiesSignedCancellationWithoutUsingBalanceOrOriginalDate() {
         val message = analyzeMessage(
             "신한카드 부분 취소\n원거래 01/01 09:00\n취소 01/03 13:10\n취소금액 1,200원\n잔액 90,000원\n동네서점 감사합니다.",
@@ -39,10 +72,15 @@ class LedgerToolbarTest {
         val message = LedgerMessage("example", "sms", "1234-5678", received, "가족 카드 1234 승인 3,000원")
         val broad = AssetProfile(a.id, phone = "12345678")
         val specific = AssetProfile(b.id, phone = "1111;12345678", smsKeyword = "가족 카드 1234;5678")
-        assertEquals(b, linkedMessageAsset(message, listOf(a, b),
-            AssetSettings(profiles = mapOf(a.id to broad, b.id to specific))))
+        assertEquals(
+            b,
+            linkedMessageAsset(message, listOf(a, b), AssetSettings(profiles = mapOf(a.id to broad, b.id to specific))),
+        )
         assertNull(linkedMessageAsset(message, listOf(a, b),
             AssetSettings(profiles = mapOf(a.id to broad.copy(smsKeyword = "가족 카드 1234"), b.id to specific))))
+        val suffixOnly = AssetSettings(profiles = mapOf(a.id to broad.copy(smsKeyword = "3000")))
+        assertNull(linkedMessageAsset(message.copy(body = "승인 3000원"), listOf(a), suffixOnly))
+        assertEquals(a, linkedMessageAsset(message.copy(body = "1234**3000 승인 500원"), listOf(a), suffixOnly))
     }
 
     @Test fun crossChannelMatchingRequiresAnExplicitSharedReference() {

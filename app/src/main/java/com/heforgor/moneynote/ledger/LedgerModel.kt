@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.edit
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -89,6 +90,8 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     var favoriteAdded by mutableStateOf(false)
     var messageReview by mutableStateOf<LedgerMessage?>(null)
         private set
+    var messageReviewReason by mutableStateOf<String?>(null)
+        private set
     private var reviewQueue: List<String> = emptyList()
     private var reviewItems: List<LedgerMessage> = emptyList()
     val reviewProgress get() = "${reviewQueue.indexOf(messageReview?.id) + 1}/${reviewQueue.size}"
@@ -111,7 +114,7 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
                 }
-                old.edit().remove("trade-ids").apply()
+                old.edit { remove("trade-ids") }
             }
             toolbar.observeFavorites().collect { favorites = it }
         }
@@ -176,26 +179,40 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun parsedMessage(message: LedgerMessage): ParsedMessage? =
-        analyzeMessage(message.body, message.receivedAt, messageSettings.removals)
+        analyzeMessage(message.body, message.receivedAt, messageSettings.removals, message.sender.takeIf { message.channel == "app" })
 
     private fun openMessage(message: LedgerMessage) {
         val parsed = parsedMessage(message)
         val received = Instant.ofEpochMilli(message.receivedAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
         val dateTime = parsed?.occurredAt ?: received
         val asset = linkedMessageAsset(message, snapshot.assets, snapshot.assetSettings)
+        val route = parsed?.let { linkedTransferAssets(message, it, snapshot.assets, snapshot.assetSettings) }
         val category = parsed?.let {
-            if (it.kind == TradeKind.EXPENSE && it.title.isNotBlank()) expenseCategory(it.title, snapshot)
-            else snapshot.trades.filter { trade -> it.title.isNotBlank() && trade.kind == it.kind && trade.title.equals(it.title, true) }
+            val merchant = normalizedMerchant(it.title)
+            snapshot.trades.filter { trade -> merchant.isNotEmpty() && trade.kind == it.kind &&
+                normalizedMerchant(trade.title) == merchant }
                 .mapNotNull(Trade::categoryId).distinct().singleOrNull()?.takeIf { id ->
-                    snapshot.categories.any { category -> category.id == id && category.active }
+                    val item = snapshot.categories.firstOrNull { c -> c.id == id }
+                    val parent = snapshot.categories.firstOrNull { c -> c.id == item?.parentId }
+                    item?.selectable(parent) == true && (item.parentId == null || snapshot.showSubcategories(it.kind))
                 }
         }
         messageReview = message
+        messageReviewReason = null
+        viewModelScope.launch {
+            val reason = try {
+                withContext(Dispatchers.IO) { messageCollection.reviewReason(message, parsed) }
+            } catch (_: SQLiteException) {
+                "자동 저장 상태를 확인하지 못했습니다. 원본 내용을 확인해 주세요."
+            }
+            if (messageReview?.id == message.id) messageReviewReason = reason
+        }
         error = null
         setInitial(TradeDraft(kind = parsed?.kind ?: TradeKind.EXPENSE, day = dateTime.toLocalDate(),
             time = dateTime.toLocalTime().withSecond(0).withNano(0), amount = parsed?.amount?.toString().orEmpty(),
             title = parsed?.title.orEmpty(), categoryId = category,
-            assetId = asset?.id?.takeUnless { parsed?.kind == TradeKind.TRANSFER }), copied = true)
+            assetId = route?.first?.id ?: asset?.id?.takeUnless { parsed?.kind == TradeKind.TRANSFER },
+            destinationId = route?.second?.id), copied = true)
     }
 
     fun attachCreatedMessageAsset(id: String, destination: Boolean = false) {
@@ -575,7 +592,7 @@ internal class LedgerModel(application: Application) : AndroidViewModel(applicat
         try {
             backups.backup(uri)
             backupSaved = true
-        } catch (failure: java.io.IOException) {
+        } catch (_: java.io.IOException) {
             throw IllegalArgumentException("SQLite 백업을 저장하지 못했습니다.")
         }
     }

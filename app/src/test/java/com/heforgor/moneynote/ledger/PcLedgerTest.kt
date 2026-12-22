@@ -43,7 +43,11 @@ class PcLedgerTest {
 
     @Test fun mdnsUsesOnlyTheExpectedLocalHost() {
         val address = java.net.InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 3)) as java.net.Inet4Address
-        assertTrue(readPcDns(pcDnsPacket(null))!!.matchingQuery)
+        val probe = requireNotNull(readPcDns(pcDnsProbe(address)))
+        assertTrue(probe.matchingQuery)
+        assertTrue(probe.unicast)
+        assertEquals(listOf(address), probe.proposedAddresses)
+        assertTrue(requireNotNull(readPcDns(pcDnsPacket(address, goodbye = true))).addresses.isEmpty())
         val response = readPcDns(pcDnsPacket(address))!!
         assertFalse(response.matchingQuery)
         assertEquals(listOf(address), response.addresses)
@@ -52,6 +56,31 @@ class PcLedgerTest {
         assertNull(pcOrigin("moneynote.local:8080", "192.168.1.3", false))
         assertEquals("http://moneynote.local:8080", pcOrigin("moneynote.local:8080", "192.168.1.3", true))
         assertEquals("http://192.168.1.3:8080", pcOrigin("192.168.1.3:8080", "192.168.1.3", false))
+    }
+
+    @Test fun legacyMdnsReplyKeepsTransactionIdAndEntireQuestionSection() {
+        val address = java.net.InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 3)) as java.net.Inet4Address
+        val probe = pcDnsProbe(address)
+        // A and AAAA for the same host, with the second name compressed.
+        val queryBytes = probe.copyOfRange(0, 33).apply {
+            this[0] = 0x12
+            this[1] = 0x34
+            this[5] = 2
+            this[9] = 0
+            this[30] = 1
+            this[31] = 0
+        } + byteArrayOf(0xc0.toByte(), 12, 0, 28, 0, 1)
+        val query = requireNotNull(readPcDns(queryBytes))
+        assertTrue(query.matchingQuery)
+        assertEquals(listOf(1, 28), query.questions.map { it.type })
+        val replyBytes = pcDnsPacket(address, legacyQuery = query)
+        val reply = requireNotNull(readPcDns(replyBytes))
+        assertEquals(0x1234, reply.id)
+        assertEquals(query.questions, reply.questions)
+        assertEquals(listOf(address), reply.addresses)
+        // Legacy responses have no cache-flush bit and carry a 10-second TTL.
+        assertEquals(1, replyBytes[replyBytes.size - 11].toInt())
+        assertEquals(10, replyBytes[replyBytes.size - 7].toInt())
     }
 
     @Test fun batchRollsBackInvalidRowsAndRecognizesAnIdenticalRetry() = runBlocking {

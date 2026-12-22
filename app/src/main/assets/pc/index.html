@@ -10,7 +10,7 @@
 <body>
   <main id="pairing" class="pairing" hidden>
     <form id="pair-form" class="pair-box">
-      <div class="brand"><span>₩</span> MONEYNOTE</div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span> MONEYNOTE</div>
       <h1>PC 가계부 연결</h1>
       <p>휴대폰에 표시된 일회용 인증번호를 입력하세요.</p>
       <label for="pin">인증번호</label>
@@ -22,7 +22,7 @@
   </main>
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar">
-      <div class="brand"><span>₩</span> MONEYNOTE</div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span> MONEYNOTE</div>
       <nav id="nav" aria-label="가계부 메뉴"></nav>
       <div class="connection"><i></i> 휴대폰 연결 중</div>
     </aside>
@@ -45,5 +45,15 @@
       <div id="detail"><p class="muted">거래를 선택하거나 새 거래를 추가하세요.</p></div>
     </aside>
   </div>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <form method="dialog">
+      <h2 id="confirm-title">확인</h2>
+      <p id="confirm-message"></p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>취소</button>
+        <button class="primary" value="confirm">확인</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

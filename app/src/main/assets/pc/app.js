@@ -20,11 +20,62 @@ function node(tag, text, cls) {
     if (cls) result.className = cls;
     return result;
 }
-function button(title, action, cls) {
+// MONEYNOTE mobile LineIcon paths use a 24 × 24 viewport and a rounded 1.6 stroke.
+const glyphs = {
+    Book: "M6 3H17Q20 3 20 6V18Q20 21 17 21H6Q3 21 3 18V6Q3 3 6 3Z M7 4V20 M10 9H16 M10 13H16",
+    Calendar: "M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5Z M7 3V7 M17 3V7 M3 10H21 M8 14H10 M14 14H16 M8 17H10",
+    Chart: "M3 20H21 M6 17V12 M12 17V5 M18 17V9",
+    Coins: "M15 11C15 12.5 12.3 14 9 14S3 12.5 3 11 5.7 8 9 8 15 9.5 15 11Z M3 11V18C3 19.5 5.7 21 9 21S15 19.5 15 18V11 M3 14.5C3 16 5.7 17.5 9 17.5S15 16 15 14.5 M10 8V6C10 4.5 12.7 3 16 3S22 4.5 22 6V14C22 15.5 19.3 17 16 17 M10 6C10 7.5 12.7 9 16 9S22 7.5 22 6 M15 13C18.8 13 22 11.5 22 10",
+    Budget: "M4 5H20V19H4Z M4 9H20 M7 13H10 M7 16H12 M15 13H17 M15 16H17",
+    MemoList: "M5 3H19V21H5Z M8 6H10V8H8Z M12 7H16 M8 10.5H10V12.5H8Z M12 11.5H16 M8 15H10V17H8Z M12 16H16",
+    Settings: "M10 3H14L15 6L18 6L20 9L18 12L20 15L18 18H15L14 21H10L9 18H6L4 15L6 12L4 9L6 6H9Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12",
+    Star: "M12 3L15 9L22 10L17 15L18 22L12 19L6 22L7 15L2 10L9 9Z",
+    Search: "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10 M15 15L21 21",
+    Spreadsheet: "M5 3H15L19 7V21H5Z M15 3V7H19 M8 10H16 M8 14H16 M8 18H16 M12 10V18",
+    Add: "M5 12H19 M12 5V19",
+    Left: "M15 5L8 12L15 19",
+    Right: "M9 5L16 12L9 19",
+    Close: "M6 6L18 18 M18 6L6 18",
+    Restore: "M4 4V10H10 M4 10A8 8 0 1 1 6 19",
+    Delete: "M4 6H20 M9 6V4H15V6 M6 6L7 20H17L18 6 M10 10V16 M14 10V16",
+    Copy: "M8 8H20V20H8Z M16 8V4H4V16H8",
+    Edit: "M4 16L16 4Q17 3 18 4L20 6Q21 7 20 8L8 20L3 21Z M14 6L18 10",
+};
+const pageIcons = {
+    daily:"Book", calendar:"Calendar", year:"Chart", batch:"Spreadsheet", favorites:"Star",
+    search:"Search", stats:"Chart", assets:"Coins", budgets:"Budget", memos:"MemoList", settings:"Settings"
+};
+const actionIcons = {"삭제":"Delete","복사":"Copy","자주사용 등록":"Star","등록 해제":"Star","수정":"Edit","새로고침":"Restore"};
+
+function icon(name) {
+    const graphic = svgNode("svg", {viewBox:"0 0 24 24", class:"line-icon", "aria-hidden":"true"});
+    graphic.append(svgNode("path", {d:glyphs[name]}));
+    return graphic;
+}
+function buttonLabel(control, title, glyph) {
+    control.replaceChildren(...(glyph ? [icon(glyph)] : []), ...(title ? [document.createTextNode(title)] : []));
+}
+function emptyState(message) {
+    const state = node("p",null,"no-funds");
+    state.append(icon("Book"),document.createTextNode(message));
+    return state;
+}
+function button(title, action, cls, glyph=(cls==="link" ? undefined : actionIcons[title])) {
     const b = node("button", title, cls);
     b.type = "button";
+    if (glyph) buttonLabel(b, title, glyph);
     b.addEventListener("click", action);
     return b;
+}
+function confirmAction(message) {
+    const dialog = $("confirm-dialog");
+    if (dialog.open) return Promise.resolve(false);
+    $("confirm-message").textContent = message;
+    dialog.returnValue = "";
+    dialog.showModal();
+    return new Promise(resolve=>{
+        dialog.addEventListener("close", ()=>resolve(dialog.returnValue==="confirm"), {once:true});
+    });
 }
 function uuid() {
     const a = crypto.getRandomValues(new Uint8Array(16));
@@ -100,10 +151,10 @@ function closeEditor() {
     $("close-detail").hidden=true;
     document.querySelectorAll(".trade-table button[aria-pressed=true]").forEach(b=>b.setAttribute("aria-pressed","false"));
 }
-function changePage(view) {
+async function changePage(view) {
     if (saving || view===page) return;
     if (page==="batch" && batchDirty) {
-        if (!confirm("저장하지 않은 거래가 있습니다. 연속 입력에서 나갈까요?")) return;
+        if (!await confirmAction("저장하지 않은 거래가 있습니다. 연속 입력에서 나갈까요?")) return;
         clearBatch();
     }
     page=view;
@@ -122,6 +173,11 @@ function move(delta) {
     offset=0;
     refresh();
 }
+buttonLabel($("previous"), "", "Left");
+buttonLabel($("next"), "", "Right");
+buttonLabel($("close-detail"), "", "Close");
+buttonLabel($("refresh"), "새로고침", "Restore");
+document.querySelectorAll(".brand-mark").forEach(mark=>mark.append(icon("Book")));
 $("previous").onclick=()=>move(-1);
 $("next").onclick=()=>move(1);
 month.onchange=()=>{offset=0;day="";refresh();};
@@ -135,7 +191,7 @@ $("add").onclick=()=>{
     else tradeEditor({id:uuid(),day:day || data.today,time:new Date().toTimeString().slice(0,5),kind:"EXPENSE",tagIds:[]});
 };
 document.addEventListener("keydown", event=>{
-    if (event.key==="Escape" && !saving && !$("close-detail").hidden) closeEditor();
+    if (event.key==="Escape" && !$("confirm-dialog").open && !saving && !$("close-detail").hidden) closeEditor();
 });
 async function refresh() {
     const version=++serial;
@@ -143,13 +199,14 @@ async function refresh() {
     $("workspace").dataset.page=page;
     $("title").textContent=views.find(([key])=>key===page)[1];
     $("nav").replaceChildren(...views.map(([key,title])=>{
-        const b=button(title,()=>changePage(key));
+        const b=button(title,()=>changePage(key),null,pageIcons[key]);
         if (key===page) b.setAttribute("aria-current","page");
         return b;
     }));
     $("period").hidden=["settings","favorites","assets","batch"].includes(page) || page==="stats" && stats.statsPeriod==="CUSTOM";
     $("add").hidden=["settings","favorites","stats","batch"].includes(page);
-    $("add").textContent=["assets","budgets","memos"].includes(page) ? "＋ "+({assets:"자산",budgets:"예산",memos:"메모"}[page])+" 추가" : "＋ 거래 추가";
+    const addTitle = {assets:"자산 추가", budgets:"예산 추가", memos:"메모 추가"};
+    buttonLabel($("add"), addTitle[page] || "거래 추가", "Add");
     if (page==="settings") { settings(); return; }
     try {
         const value=await request("state", {view:page,month:month.value,offset,day,...filter,...stats});
@@ -169,7 +226,7 @@ function summary(value, labels=["수입","지출","합계"], keys=["income","exp
     return box;
 }
 function table(headers, rows, className="") {
-    if (!rows.length) return node("p","표시할 내역이 없습니다.","no-funds");
+    if (!rows.length) return emptyState("표시할 내역이 없습니다.");
     const el=node("table",null,"table"+(className ? " "+className : "")), head=el.createTHead().insertRow();
     headers.forEach(title=>head.append(node("th",title)));
     const body=el.createTBody();
@@ -194,8 +251,9 @@ function render() {
     }
     if(page==="calendar") area.append(calendar());
     if(page==="year") area.append(table(["월","수입","지출","합계"],data.points.map(row=>[
-        button(row.key,()=>{month.value=row.key;changePage("daily");},"link"),money(row.income),money(row.expense),money(row.net)
-    ])));
+        button(row.key,()=>{month.value=row.key;changePage("daily");},"link"),
+        node("span",money(row.income),"income"),node("span",money(row.expense),"expense"),money(row.net)
+    ]),"month-table"));
     if(page==="stats") area.append(statisticsView());
     if(page==="batch") area.append(batchEditor());
     if(page==="assets") {
@@ -257,7 +315,7 @@ function pager() {
     return result;
 }
 function tradeList() {
-    if(!data.trades?.length) return node("p","표시할 거래가 없습니다.","no-funds");
+    if(!data.trades?.length) return emptyState("표시할 거래가 없습니다.");
     const dates=new Map(data.days.map(item=>[item.key,item]));
     const el=node("table",null,"table trade-table"), heading=el.createTHead().insertRow();
     ["시간","분류","내용","자산","금액"].forEach(title=>heading.append(node("th",title)));
@@ -273,7 +331,14 @@ function tradeList() {
             cell.scope="rowgroup";
             const dateInfo=node("div",null,"date-info");
             const sum=dates.get(entry.day);
-            dateInfo.append(node("strong",entry.day),node("span","수입 "+money(sum.income),"income"),
+            const [year, monthNumber, dayNumber] = entry.day.split("-").map(Number);
+            const weekday = new Date(Date.UTC(year, monthNumber-1, dayNumber)).getUTCDay();
+            const dateLabel = node("time",null,"date-label");
+            dateLabel.dateTime = entry.day;
+            dateLabel.append(node("strong",dayNumber,"day-number"),
+                node("span","일월화수목금토"[weekday]+"요일","day-badge weekday-"+weekday),
+                node("span",year+"."+String(monthNumber).padStart(2,"0"),"muted"));
+            dateInfo.append(dateLabel,node("span","수입 "+money(sum.income),"income"),
                 node("span","지출 "+money(sum.expense),"expense"));
             cell.append(dateInfo);
             row.append(cell);
@@ -295,7 +360,7 @@ function tradeList() {
 }
 function assetGroups() {
     const section=node("div",null,"asset-groups");
-    if (!data.assets.length) return node("p","표시할 자산이 없습니다.","no-funds");
+    if (!data.assets.length) return emptyState("표시할 자산이 없습니다.");
     const groups=new Map();
     for (const item of data.assets) {
         if(!groups.has(item.groupId)) groups.set(item.groupId,[]);
@@ -308,7 +373,7 @@ function assetGroups() {
         section.append(head,table(["자산명","상태","잔액"],items.map(item=>[
             button(item.name,()=>assetEditor(item),"link"),
             item.deleted?"보관됨":item.active?"표시":"숨김",
-            node("strong",money(item.balance),BigInt(item.balance)<0n?"expense":"")
+            node("span",money(item.balance),BigInt(item.balance)<0n?"expense":BigInt(item.balance)>0n?"income":"")
         ]),"asset-table"));
     }
     return section;
@@ -399,7 +464,7 @@ function piePanel(kind,group) {
     const section=node("section",null,"pie-panel");
     section.append(node("h2",kinds[kind],tone(kind)));
     if(!group.items.length) {
-        section.append(node("p","집계할 거래가 없습니다.","no-funds"));
+        section.append(emptyState("집계할 거래가 없습니다."));
         return section;
     }
     const content=node("div",null,"pie-content");
@@ -599,8 +664,8 @@ function batchEditor() {
     const totalsBox=node("div",null,"batch-total");
     const addRowButton=button("＋ 행 추가",()=>appendRow());
     const save=button("일괄 저장",saveRows,"primary");
-    const reset=button("초안 비우기",()=>{
-        if(!batchDirty || confirm("작성 중인 거래를 모두 지울까요?")){
+    const reset=button("초안 비우기",async ()=>{
+        if(!batchDirty || await confirmAction("작성 중인 거래를 모두 지울까요?")){
             clearBatch();
             batchRows.push(draftRow());
             paintRows();
@@ -774,7 +839,9 @@ function editor(title,kind,item,fields,extra=[]) {
     form.querySelector("input,select,textarea")?.focus({preventScroll:true});
 }
 async function write(payload,confirmation) {
-    if(saving || (confirmation && !confirm(confirmation))) return;
+    if(saving) return;
+    if(confirmation && !await confirmAction(confirmation)) return;
+    if(saving) return;
     saving=true;
     $("detail").querySelectorAll("button").forEach(btn=>btn.disabled=true);
     try {

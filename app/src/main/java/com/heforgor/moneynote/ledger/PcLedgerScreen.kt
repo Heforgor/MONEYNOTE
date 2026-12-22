@@ -57,9 +57,10 @@ internal fun PcLedgerScreen(server: PcLedgerServer, onBack: () -> Unit) {
                 }, Modifier.fillMaxWidth(), emphasized = true)
             } else {
                 Text(if (state.connected) "PC 연결됨 · 최대 1시간" else "연결 대기 · 인증번호 유효 시간 5분", style = MoneyNoteText.Body)
-                if (state.mdns) {
-                    PcCopyRow("http://$PC_HOST:$PC_PORT", "이름 주소")
-                    Text("이름 주소가 열리지 않으면 아래 IP 주소를 사용하세요.", style = MoneyNoteText.Supporting)
+                state.namedAddress?.let { PcCopyRow(it, "이름 주소") }
+                if (state.addresses.isNotEmpty()) {
+                    Text("네트워크나 PC 설정에 따라 이름 주소를 사용할 수 없습니다. 이름 주소가 표시되지 않거나 열리지 않으면 아래 IP 주소를 사용하세요.",
+                        style = MoneyNoteText.Supporting)
                 }
                 state.addresses.forEach { PcCopyRow(it, "IP 주소") }
                 state.pin?.let { PcCopyRow(it, "인증번호", sensitive = true) }

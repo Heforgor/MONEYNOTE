@@ -27,7 +27,7 @@ internal data class PcConnection(
     val connected: Boolean = false,
     val error: String? = null,
     val active: Boolean = false,
-    val mdns: Boolean = false
+    val namedAddress: String? = null
 )
 
 internal class PcPairing(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
@@ -57,7 +57,7 @@ internal class PcPairing(private val now: () -> Long = { System.nanoTime() / 1_0
     @Synchronized fun status(): Pair<Boolean, String?> = connected() to pin.takeIf { canPair() }
 }
 
-private data class PcNetwork(val address: Inet4Address, val prefix: Int) {
+private data class PcNetwork(val network: NetworkInterface, val address: Inet4Address, val prefix: Int) {
     fun includes(peer: InetAddress): Boolean {
         if (peer !is Inet4Address || !peer.isPrivateLan()) return false
         val ours = address.address
@@ -74,22 +74,31 @@ private fun Inet4Address.isPrivateLan() = isSiteLocalAddress || isLinkLocalAddre
 private fun pcNetworks(): List<PcNetwork> =
     NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
         .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
-        .flatMap { it.interfaceAddresses }
-        .mapNotNull { link ->
-            val ip = link.address as? Inet4Address ?: return@mapNotNull null
-            val prefix = link.networkPrefixLength.toInt()
-            if (!ip.isPrivateLan() || prefix !in 1..32) null else PcNetwork(ip, prefix)
+        .flatMap { network ->
+            network.interfaceAddresses.mapNotNull { link ->
+                val ip = link.address as? Inet4Address ?: return@mapNotNull null
+                val prefix = link.networkPrefixLength.toInt()
+                if (!ip.isPrivateLan() || prefix !in 1..32) null else PcNetwork(network, ip, prefix)
+            }
         }.distinct()
 
 internal class PcLedgerServer(private val context: Context, private val data: PcLedgerApi) {
-    private val browserFont by lazy {
+    private val browserFonts = mapOf(
+        "/pretendard.ttf" to lazy { loadBrowserFont(com.heforgor.moneynote.R.font.pretendard_regular) },
+        "/pretendard-medium.ttf" to lazy { loadBrowserFont(com.heforgor.moneynote.R.font.pretendard_medium) },
+        "/pretendard-semibold.ttf" to lazy { loadBrowserFont(com.heforgor.moneynote.R.font.pretendard_semibold) },
+        "/pretendard-bold.ttf" to lazy { loadBrowserFont(com.heforgor.moneynote.R.font.pretendard_bold) },
+    )
+
+    private fun loadBrowserFont(resourceId: Int): ByteArray {
         val font = android.util.TypedValue()
-        context.resources.getValue(com.heforgor.moneynote.R.font.pretendard_regular, font, true)
-        java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { apk ->
+        context.resources.getValue(resourceId, font, true)
+        return java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { apk ->
             val entry = apk.getEntry(font.string.toString()) ?: throw IOException("PC font resource is missing")
             apk.getInputStream(entry).use { it.readBytes() }
         }
     }
+
     private val state = MutableStateFlow(PcConnection())
     val connection = state.asStateFlow()
     private var running: Running? = null
@@ -149,9 +158,9 @@ internal class PcLedgerServer(private val context: Context, private val data: Pc
             listener.soTimeout = 1_000
             val urls = networks.map { "http://${it.address.hostAddress}:${listener.localPort}" }
             val addresses = networks.map { it.address }.toSet()
-            networks.forEach { link ->
+            networks.distinctBy { it.network.index }.forEach { link ->
                 service.scope.launch {
-                    advertisePcHost(context, link.address, addresses, link::includes) { enabled ->
+                    advertisePcHost(context, link.network, link.address, addresses, link::includes) { enabled ->
                         if (enabled) service.advertised.add(link.address) else service.advertised.remove(link.address)
                     }
                 }
@@ -166,7 +175,8 @@ internal class PcLedgerServer(private val context: Context, private val data: Pc
                     finish(service, "연결 시간이 만료되었거나 인증 시도 한도를 초과했습니다.")
                     return
                 }
-                update(service, PcConnection(urls, pin, paired, active = true, mdns = service.advertised.isNotEmpty()))
+                val namedAddress = if (service.advertised.isEmpty()) null else "http://$PC_HOST:${listener.localPort}"
+                update(service, PcConnection(urls, pin, paired, active = true, namedAddress = namedAddress))
                 val client = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
                 val lan = networks.firstOrNull { it.address == client.localAddress && it.includes(client.inetAddress) }
                 if (lan == null || !service.add(client)) {
@@ -249,11 +259,11 @@ internal class PcLedgerServer(private val context: Context, private val data: Pc
     }
 
     private fun static(path: String): PcResponse {
+        browserFonts[path]?.let { return PcResponse(200, "font/ttf", it.value) }
         val (file, type) = when (path) {
             "/" -> "index.html" to "text/html; charset=utf-8"
             "/style.css" -> "style.css" to "text/css; charset=utf-8"
             "/app.js" -> "app.js" to "text/javascript; charset=utf-8"
-            "/pretendard.ttf" -> return PcResponse(200, "font/ttf", browserFont)
             else -> return PcResponse.problem(404, "없는 페이지입니다.")
         }
         return PcResponse(200, type, context.assets.open("pc/$file").use { it.readBytes() })

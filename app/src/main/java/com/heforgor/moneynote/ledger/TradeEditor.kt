@@ -65,14 +65,19 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
     val fromQuick = model.quickEditingId == draft.id
     val savedEntry = draft.revision != null
     val inbound = model.messageReview
-    val inboxReview = inbound != null && inbound.channel != "clipboard"
+    val inboxReview = (inbound != null) && (inbound.channel != "clipboard")
     val institution = remember(inbound) { inbound?.let(model::parsedMessage)?.institution }
-    val hint = if (inbound != null && institution != null) MessageAssetHint(institution,
-        inbound.sender.takeIf { inbound.channel == "sms" }.orEmpty(), institution,
-        inbound.sender.takeIf { inbound.channel == "app" }.orEmpty()) else null
+    val hint = if (inbound != null && institution != null) {
+        MessageAssetHint(
+            institution,
+            inbound.sender.takeIf { inbound.channel == "sms" }.orEmpty(),
+            institution,
+            inbound.sender.takeIf { inbound.channel == "app" }.orEmpty(),
+        )
+    } else null
     var offerAsset by rememberSaveable(draft.id) { mutableStateOf(hint != null && draft.assetId == null) }
     var createdTransferAsset by rememberSaveable(draft.id) { mutableStateOf<String?>(null) }
-    var showFavorites by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var showFavorites by rememberSaveable(draft.id) { mutableStateOf(value = false) }
     var refundAmount by rememberSaveable(draft.id) { mutableStateOf(draft.amount.startsWith('-')) }
     var useFee by rememberSaveable(draft.id) { mutableStateOf(draft.feeAmount.isNotEmpty()) }
     var panel by rememberSaveable(draft.id) {
@@ -406,6 +411,7 @@ internal fun TradeEditor(model: LedgerModel, draft: TradeDraft, onSaved: (LocalD
                             Column(Modifier.fillMaxWidth().padding(horizontal = EntryGutter, vertical = 8.dp)) {
                                 Text("원본 문자 및 알림", style = EntryText.Label, color = colors.onSurfaceVariant)
                                 Text(inbound.body, style = EntryText.Auxiliary)
+                                model.messageReviewReason?.let { Text(it, style = EntryText.Auxiliary) }
                                 if (model.parsedMessage(inbound)?.occurredAt == null) {
                                     Text("거래 시간을 확인해 주세요. 수신 또는 붙여넣기 시간이 표시됩니다.", style = EntryText.Auxiliary)
                                 }
@@ -740,8 +746,8 @@ private fun TagPill(
             .background(colors.surfaceVariant)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
-                if (showAddIcon) contentDescription = "태그 추가"
-                else if (description != null) contentDescription = description
+                val label = if (showAddIcon) "태그 추가" else description
+                if (label != null) contentDescription = label
             }.padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
